@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-11-26T22:10:00Z build.1795731000 -->
+<!-- WeatherTV Radar — updated 2026-12-01T07:20:00Z build.1795994400 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -507,6 +507,22 @@
 
   .lp-row { display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.55rem; border-radius:6px; cursor:pointer; border:1px solid transparent; transition:background 0.12s, border-color 0.12s; }
   .lp-row:hover { background:var(--surface2); }
+  /* White Christmas Watch */
+  .xm-pin { background:none; border:none; }
+  .xm { display:inline-flex; align-items:center; gap:3px; padding:2px 7px 2px 4px; border-radius:13px; font:700 13px/1 'Barlow Condensed',sans-serif; color:#fff; white-space:nowrap; box-shadow:0 1px 4px rgba(0,0,0,.55); }
+  .xm span { font-size:14px; line-height:1; }
+  .xm.w { background:rgba(15,36,68,.9); border:1.5px solid #cfe8ff; box-shadow:0 0 8px rgba(190,225,255,.55); }
+  .xm.g { background:rgba(10,40,24,.9); border:1.5px solid #4ade80; }
+  .xm.iffy { opacity:.62; }
+  .xm-popup .leaflet-popup-content { margin:10px 12px; }
+  .xm-card { font-size:12.5px; min-width:210px; }
+  .xm-city { font-weight:700; font-size:14px; }
+  .xm-big { font:700 28px/1.1 'Barlow Condensed',sans-serif; margin-top:2px; }
+  .xm-big.w { color:#2563eb; } .xm-big.g { color:#15803d; }
+  .xm-verdict { font-size:11.5px; opacity:.8; margin-bottom:6px; }
+  .xm-row { display:flex; justify-content:space-between; gap:10px; padding:2px 0; border-top:1px solid rgba(127,127,127,.2); }
+  .xm-row b { text-align:right; }
+  .xm-foot { font-size:10.5px; opacity:.65; margin-top:5px; }
   .lp-row.active { background:rgba(0,180,216,0.12); border-color:var(--accent); }
   .lp-row-ico { font-size:1rem; width:20px; text-align:center; flex-shrink:0; }
   .lp-row-body { flex:1; min-width:0; }
@@ -8495,6 +8511,7 @@ const WTV_INFO = {
   'wssi':          { t:'Winter Storm Severity', w:'The Weather Prediction Center\'s estimate of how much a winter storm will disrupt daily life over the next 3 days.', r:'Minor → Moderate → Major → Extreme. Major or Extreme means travel may be impossible and closures are likely.' },
   'snow-prob':     { t:'Chance of Heavy Snow', w:'The chance of at least 4, 8 or 12 inches of snow, for each of the next 3 days.', r:'40%+ is a real possibility worth planning around; 70%+ means it\'s likely.' },
   'ice-prob':      { t:'Chance of Icing', w:'The chance of a quarter inch or more of ice from freezing rain, for each of the next 3 days.', r:'A quarter inch of ice brings down tree limbs and power lines and makes roads glazed.' },
+  'white-xmas':    { t:'White Christmas Watch', w:'The chance of at least 1 inch of snow on the ground on Christmas morning. It starts from NOAA\'s 1991–2020 history for each city, leans warmer or colder with NOAA\'s Climate Prediction Center outlook, and switches over to the GFS forecast as Christmas gets close.', r:'A snowflake means likely white, a tree means likely green. Faded ones are toss-ups. Orange shading is where NOAA leans warmer than normal, blue colder. Point at a city for its numbers.' },
   'snow-depth':    { t:'Snow on the Ground', w:'How deep the snow is right now, from NOAA\'s daily national snow analysis.', r:'Useful for travel and for seeing where a storm has already hit.' },
   'hazards':       { t:'Road Closures & Weather Hazards', w:'Every road, bridge and ramp closed right now — whatever the cause: construction, crashes, events or weather — plus weather problems on the road: flooding, snow and ice, downed trees and power lines, slides, fires. From state transportation departments (511), in the states that share them with us.', r:'Red ring · the road is closed. The icon says why: 🚧 construction · 🚨 crash or incident · 🎪 event · ⛔ other · weather icons for weather. Lane-only closures are left out — the road is still open. Turn on “Weather-related only” to hide closures that aren’t weather.' },
   'hazards-weather': { t:'Weather-related only', w:'Shows only the road problems weather caused — flooding, snow and ice, storm damage, slides, fires, fog — and hides construction, crash and event closures.', r:'Works with Road Closures & Weather Hazards turned on.' },
@@ -9706,6 +9723,7 @@ const HODO_ITEMS=[
 // Today's sources cover the US (WPC, NOHRSC, MRMS, state 511, WeatherTV's leaf-color model).
 const NOAA_MS = 'https://mapservices.weather.noaa.gov';
 const SEASONAL_ITEMS = [
+  {id:'white-xmas',  ico:'🎄', name:'White Christmas Watch',    sub:'Chance of snow on the ground Christmas morning · NOAA',     def:false, season:'xmas'},
   {id:'ptype',       ico:'🌨', name:'Rain / Snow / Ice Radar',  sub:'Rain green · snow blue · sleet & freezing rain pink · lower 48', def:false, season:'winter'},
   {id:'wssi',        ico:'❄️', name:'Winter Storm Severity',    sub:'WPC impact index · Day 1–3 · how disruptive a storm will be',                                 def:false, season:'winter'},
   {id:'snow-prob',   ico:'🌨', name:'Chance of Heavy Snow',     sub:'WPC · 4″ / 8″ / 12″ or more · Day 1–3',                      def:false, season:'winter'},
@@ -9739,14 +9757,17 @@ function seasonalInSeason(item) {
   if (!_usOnScreen()) return false;
   if (item.season === 'winter') return south ? (md >= 415 && md <= 1015) : (md >= 1015 || md <= 515);
   if (item.season === 'fall') return south ? (md >= 301 && md <= 531) : (md >= 901 && md <= 1130);
+  if (item.season === 'xmas') return md >= 1201 && md <= 1226;
   return true;
 }
 function seasonalAvailable(item) {
+  // The White Christmas Watch is only listed from late November to early January
+  if (item.season === 'xmas') { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1120 || md <= 105; }
   return true;
 }
 let _seasonSig = '';
 // Winter first, then Autumn, each under its own small heading
-const SEASON_GROUPS = [['winter', '❄️ Winter'], ['fall', '🍁 Autumn']];
+const SEASON_GROUPS = [['xmas', '🎄 Holiday'], ['winter', '❄️ Winter'], ['fall', '🍁 Autumn']];
 function seasonGroupsHTML(items, rowFn) {
   return SEASON_GROUPS.map(([k, label]) => {
     const its = items.filter(i => i.season === k);
@@ -10057,6 +10078,88 @@ function stopRoads() {
   document.getElementById('sl-roads')?.remove(); _seasonLegendVisibility();
 }
 
+// ── White Christmas Watch (whitexmas.js on the server: NOAA normals + CPC outlook + GFS) ──
+let _xmLayer = null, _xmShade = null, _xmData = null, _xmTimer = null;
+const _xmEsc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const _xmDate = (iso) => { try { return new Date(iso + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }); } catch (_) { return iso; } };
+function _xmIcon(c) {
+  const white = c.chance >= 50, sure = c.chance >= 70 || c.chance < 20;
+  return L.divIcon({ className: 'xm-pin', iconSize: [58, 26], iconAnchor: [29, 13],
+    html: `<div class="xm ${white ? 'w' : 'g'}${sure ? '' : ' iffy'}"><span>${white ? '❄️' : '🎄'}</span><b>${c.chance}%</b></div>` });
+}
+function _xmCard(c) {
+  const d = _xmData || {};
+  const lean = !c.lean || c.lean.cat === 'ec' || c.lean.cat === 'normal' ? 'no lean either way'
+    : c.lean.cat === 'above' ? `leans warmer (${c.lean.p}% chance)` : `leans colder (${c.lean.p}% chance)`;
+  const inch = (v) => v == null ? '—' : (v < 0.5 ? 'none' : (Math.round(v * 2) / 2) + '″');
+  const head = d.phase === 'christmas' || d.phase === 'after' ? 'Christmas morning' : 'Chance of a white Christmas';
+  return `<div class="xm-card"><div class="xm-city">${_xmEsc(c.name)}, ${_xmEsc(c.st)}</div>`
+    + `<div class="xm-big ${c.chance >= 50 ? 'w' : 'g'}">${c.chance >= 50 ? '❄️' : '🎄'} ${c.chance}%</div><div class="xm-verdict">${head} · ${_xmEsc(c.verdict)}</div>`
+    + `<div class="xm-row"><span>Normal odds (1991–2020)</span><b>${c.normal}%</b></div>`
+    + (d.outlook ? `<div class="xm-row"><span>NOAA outlook</span><b>${lean}</b></div>` : '')
+    + `<div class="xm-row"><span>Snow on the ground now</span><b>${inch(c.now)}</b></div>`
+    + (c.xmas != null ? `<div class="xm-row"><span>GFS for Christmas morning</span><b>${inch(c.xmas)}</b></div>` : '')
+    + `<div class="xm-foot">White Christmas = 1″ or more of snow on the ground</div></div>`;
+}
+// Only as many cities as fit: big ones first, then the snowiest
+function _xmDraw() {
+  if (!_xmLayer || !_xmData) return;
+  _xmLayer.clearLayers();
+  const b = map.getBounds().pad(0.05), placed = [];
+  const list = _xmData.cities.filter(c => b.contains([c.lat, c.lon]))
+    .sort((a, z) => (z.major ? 1 : 0) - (a.major ? 1 : 0) || z.normal - a.normal);
+  for (const c of list) {
+    const pt = map.latLngToContainerPoint([c.lat, c.lon]);
+    if (placed.some(q => Math.abs(q.x - pt.x) < 62 && Math.abs(q.y - pt.y) < 30)) continue;
+    placed.push(pt);
+    _xmLayer.addLayer(L.marker([c.lat, c.lon], { icon: _xmIcon(c), keyboard: false, riseOnHover: true, title: `${c.name}: ${c.chance}% chance of a white Christmas` })
+      .bindPopup(_xmCard(c), { className: 'xm-popup', maxWidth: 270 }));
+  }
+}
+function _xmShadeDraw() {
+  if (_xmShade) { map.removeLayer(_xmShade); _xmShade = null; }
+  const o = _xmData && _xmData.outlook; if (!o || !o.areas) return;
+  if (!map.getPane('xmShade')) { const p = map.createPane('xmShade'); p.style.zIndex = 395; p.style.pointerEvents = 'none'; }
+  _xmShade = L.layerGroup(o.areas.flatMap(a => a.polys.map(pl => L.polygon(pl, { pane: 'xmShade', stroke: false, interactive: false,
+    fillColor: a.cat === 'above' ? '#f97316' : '#3b82f6', fillOpacity: a.cat === 'above' ? 0.14 : 0.17 })))).addTo(map);
+}
+function _xmLegend(msg) {
+  const el = _seasonLegendBox('white-xmas'); if (!el) return;
+  const d = _xmData;
+  if (!d) { el.innerHTML = _legTitle('🎄 White Christmas Watch') + _legNote(msg || 'Loading…'); _seasonLegendVisibility(); return; }
+  const when = d.phase === 'outlook' ? 'History + NOAA outlook — the forecast takes over once the GFS reaches Christmas (about Dec 9)'
+    : d.phase === 'forecast' ? `Now using the GFS forecast · ${Math.round(d.lead)} day${Math.round(d.lead) === 1 ? '' : 's'} to go`
+    : 'Christmas morning';
+  el.innerHTML = _legTitle('🎄 White Christmas Watch')
+    + `<div style="font-size:0.65rem;color:var(--muted);margin-bottom:0.2rem">Chance of 1″+ snow on the ground Christmas morning · ${when}</div>`
+    + `<div class="leg-row">❄️ <span>Likely white (70%+)</span></div><div class="leg-row"><span style="opacity:.55">❄️🎄</span> <span>Toss-up</span></div><div class="leg-row">🎄 <span>Likely green (under 20%)</span></div>`
+    + (d.outlook ? `<div class="leg-row"><span style="display:inline-block;width:16px;height:10px;background:#f97316;opacity:.6;border-radius:2px"></span> Leans warmer <span style="display:inline-block;width:16px;height:10px;background:#3b82f6;opacity:.7;border-radius:2px;margin-left:6px"></span> Leans colder</div>` : '')
+    + _legNote((d.sources || []).join(' · ') + ' · Updated ' + new Date(d.updated).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+  _seasonLegendVisibility();
+}
+function _xmLoad() {
+  fetch('/api/whitexmas').then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+    if (!_xmLayer) return;
+    if (!ok || !j.cities) { _xmLegend(j && j.error || 'Not ready yet — try again in a minute.'); return; }
+    _xmData = j; _xmShadeDraw(); _xmDraw(); _xmLegend();
+  }).catch(() => { if (_xmLayer) _xmLegend('Couldn\u2019t load the White Christmas numbers. Trying again shortly.'); });
+}
+function startWhiteXmas() {
+  if (_xmLayer) return;
+  _xmLayer = L.layerGroup().addTo(map);
+  map.on('moveend.xmas', _xmDraw);
+  _xmLegend(); _xmLoad();
+  _xmTimer = setInterval(_xmLoad, 30 * 60 * 1000);
+}
+function stopWhiteXmas() {
+  map.off('moveend.xmas');
+  if (_xmTimer) { clearInterval(_xmTimer); _xmTimer = null; }
+  if (_xmLayer) { map.removeLayer(_xmLayer); _xmLayer = null; }
+  if (_xmShade) { map.removeLayer(_xmShade); _xmShade = null; }
+  _xmData = null;
+  document.getElementById('sl-white-xmas')?.remove(); _seasonLegendVisibility();
+}
+
 // ── Fall colors (WeatherTV leaf-color model) ──
 let _foliageLayer = null;
 function loadFoliageFrame(id) {
@@ -10094,6 +10197,7 @@ function applySeasonal(id, on) {
   if (WINTER_WMS[id]) { on ? startWinterWms(id) : stopWinterWms(id); return true; }
   if (id === 'ptype') { on ? startPtype() : stopPtype(); return true; }
   if (id === 'roads') { on ? startRoads() : stopRoads(); return true; }
+  if (id === 'white-xmas') { on ? startWhiteXmas() : stopWhiteXmas(); return true; }
   if (id === 'fall-now' || id === 'fall-forecast') {
     // Now and Next 7 Days are one map: turning one on turns the other off
     const other = id === 'fall-now' ? 'fall-forecast' : 'fall-now';

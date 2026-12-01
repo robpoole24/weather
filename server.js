@@ -3069,6 +3069,11 @@ require('./marine')(app);
 // site, pulled from ACIS on the server's own daily schedule and kept in Redis.
 require('./records')(app, { rGet, rSet });
 
+// White Christmas Watch (whitexmas.js): radar layer Dec 1–26 — NOAA normal odds of
+// 1"+ snow on Christmas, nudged by the CPC outlook, then the GFS forecast. Refreshed
+// by the server every 3 hours and kept in Redis. GET /api/whitexmas
+require('./whitexmas')(app, { rGet, rSet });
+
 // Channel Guide 2.0 prototype (guide.js + public/guide.html): cable-style guide
 // built only from cached data — no quota per request. Unlisted page at /guide.
 // Admin: /admin/guide.html (block, number and tag for every channel; saved in data.guide)
