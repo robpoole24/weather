@@ -1,4 +1,4 @@
-// WeatherTV — White Christmas Watch — updated 2026-12-01T07:00:00Z build.1795994000
+// WeatherTV — White Christmas Watch — updated 2026-12-01T23:20:00Z build.1796167200
 //
 // Radar layer (Seasonal ▸ Holiday): every NOAA first-order weather station gets the
 // chance of a white Christmas (1 inch or more of snow on the ground on Dec 25),
@@ -178,9 +178,12 @@ function christmasOf(now) {
 // Normal odds, nudged by the outlook, then (once the GFS reaches it) the forecast
 function chanceFor(s, lean, depthNowIn, depthXmasIn, leadDays) {
   let c = s.normal;
-  // The lean: a warm outlook takes away from the normal odds, a cold one adds
-  if (lean && lean.cat === 'above') c *= 1 - Math.min(0.45, (lean.p - 33) / 37 * 0.45);
-  if (lean && lean.cat === 'below') c += (100 - c) * Math.min(0.35, (lean.p - 33) / 37 * 0.35);
+  // The lean scales the normal odds: warmer takes away, colder adds. Both work as a share
+  // of the normal odds, so a colder outlook can't make snow where Christmas is almost
+  // never white (San Antonio stays near 0%) — it takes a storm, not just a cold week.
+  const tilt = lean ? Math.min(0.45, Math.max(0, (lean.p - 33) / 37 * 0.45)) : 0;
+  if (lean && lean.cat === 'above') c *= 1 - tilt;
+  if (lean && lean.cat === 'below') c *= 1 + tilt;
   // Snow already down helps if Christmas is close (it can melt in a week or two)
   if (depthNowIn != null && depthNowIn >= 1 && c < 95) {
     const keep = Math.max(0, 1 - leadDays / 21) * Math.min(1, depthNowIn / 6);

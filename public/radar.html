@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-01T07:20:00Z build.1795994400 -->
+<!-- WeatherTV Radar — updated 2026-12-01T23:20:00Z build.1796167200 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -9723,12 +9723,12 @@ const HODO_ITEMS=[
 // Today's sources cover the US (WPC, NOHRSC, MRMS, state 511, WeatherTV's leaf-color model).
 const NOAA_MS = 'https://mapservices.weather.noaa.gov';
 const SEASONAL_ITEMS = [
-  {id:'white-xmas',  ico:'🎄', name:'White Christmas Watch',    sub:'Chance of snow on the ground Christmas morning · NOAA',     def:false, season:'xmas'},
   {id:'ptype',       ico:'🌨', name:'Rain / Snow / Ice Radar',  sub:'Rain green · snow blue · sleet & freezing rain pink · lower 48', def:false, season:'winter'},
   {id:'wssi',        ico:'❄️', name:'Winter Storm Severity',    sub:'WPC impact index · Day 1–3 · how disruptive a storm will be',                                 def:false, season:'winter'},
   {id:'snow-prob',   ico:'🌨', name:'Chance of Heavy Snow',     sub:'WPC · 4″ / 8″ / 12″ or more · Day 1–3',                      def:false, season:'winter'},
   {id:'ice-prob',    ico:'🧊', name:'Chance of Icing',          sub:'WPC · ¼″ of ice or more · Day 1–3',                          def:false, season:'winter'},
   {id:'snow-depth',  ico:'⛄', name:'Snow on the Ground',       sub:'NOHRSC daily snow depth',                                    def:false, season:'winter'},
+  {id:'white-xmas',  ico:'🎄', name:'White Christmas Watch',    sub:'Chance of snow on the ground Christmas morning · NOAA',     def:false, season:'winter', when:'xmas'},
   {id:'roads',       ico:'🛣', name:'Winter Road Conditions',   sub:'State 511 reports · zoom in · where states share them',      def:false, season:'winter'},
   {id:'fall-now',      ico:'🍁', name:'Fall Colors — Now',          sub:'Where the leaves are right now · updated daily',  def:false, season:'fall', needs:'foliage', frameKind:'now'},
   {id:'fall-forecast', ico:'🍂', name:'Fall Colors — Next 7 Days',  sub:'Expected color a week from now',  def:false, season:'fall', needs:'foliage', frameKind:'forecast'},
@@ -9755,19 +9755,19 @@ function seasonalInSeason(item) {
   const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
   const south = false;                 // today's sources are all US; southern seasons are ready for later sources
   if (!_usOnScreen()) return false;
+  if (item.when === 'xmas') return md >= 1201 && md <= 1226;   // White Christmas Watch: Dec 1–26 only
   if (item.season === 'winter') return south ? (md >= 415 && md <= 1015) : (md >= 1015 || md <= 515);
   if (item.season === 'fall') return south ? (md >= 301 && md <= 531) : (md >= 901 && md <= 1130);
-  if (item.season === 'xmas') return md >= 1201 && md <= 1226;
   return true;
 }
 function seasonalAvailable(item) {
   // The White Christmas Watch is only listed from late November to early January
-  if (item.season === 'xmas') { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1120 || md <= 105; }
+  if (item.when === 'xmas') { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1120 || md <= 105; }
   return true;
 }
 let _seasonSig = '';
 // Winter first, then Autumn, each under its own small heading
-const SEASON_GROUPS = [['xmas', '🎄 Holiday'], ['winter', '❄️ Winter'], ['fall', '🍁 Autumn']];
+const SEASON_GROUPS = [['winter', '❄️ Winter'], ['fall', '🍁 Autumn']];
 function seasonGroupsHTML(items, rowFn) {
   return SEASON_GROUPS.map(([k, label]) => {
     const its = items.filter(i => i.season === k);
@@ -10097,6 +10097,7 @@ function _xmCard(c) {
     + `<div class="xm-big ${c.chance >= 50 ? 'w' : 'g'}">${c.chance >= 50 ? '❄️' : '🎄'} ${c.chance}%</div><div class="xm-verdict">${head} · ${_xmEsc(c.verdict)}</div>`
     + `<div class="xm-row"><span>Normal odds (1991–2020)</span><b>${c.normal}%</b></div>`
     + (d.outlook ? `<div class="xm-row"><span>NOAA outlook</span><b>${lean}</b></div>` : '')
+    + (c.lean && c.lean.cat === 'below' && c.normal < 10 ? `<div class="xm-foot">Colder than normal, but Christmas is rarely white here, so the odds stay low. Snow takes a storm, not just a cold week.</div>` : '')
     + `<div class="xm-row"><span>Snow on the ground now</span><b>${inch(c.now)}</b></div>`
     + (c.xmas != null ? `<div class="xm-row"><span>GFS for Christmas morning</span><b>${inch(c.xmas)}</b></div>` : '')
     + `<div class="xm-foot">White Christmas = 1″ or more of snow on the ground</div></div>`;
@@ -10121,7 +10122,7 @@ function _xmShadeDraw() {
   const o = _xmData && _xmData.outlook; if (!o || !o.areas) return;
   if (!map.getPane('xmShade')) { const p = map.createPane('xmShade'); p.style.zIndex = 395; p.style.pointerEvents = 'none'; }
   _xmShade = L.layerGroup(o.areas.flatMap(a => a.polys.map(pl => L.polygon(pl, { pane: 'xmShade', stroke: false, interactive: false,
-    fillColor: a.cat === 'above' ? '#f97316' : '#3b82f6', fillOpacity: a.cat === 'above' ? 0.14 : 0.17 })))).addTo(map);
+    fillColor: a.cat === 'above' ? '#f97316' : '#3b82f6', fillOpacity: a.p >= 50 ? 0.1 : a.p >= 40 ? 0.08 : 0.05 })))).addTo(map);
 }
 function _xmLegend(msg) {
   const el = _seasonLegendBox('white-xmas'); if (!el) return;
