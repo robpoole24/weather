@@ -3074,6 +3074,11 @@ require('./records')(app, { rGet, rSet });
 // by the server every 3 hours and kept in Redis. GET /api/whitexmas
 require('./whitexmas')(app, { rGet, rSet });
 
+// Channel Check (channel-health.js): YouTube never pushes "channel deleted", so once a
+// day every carried channel is looked up (channels.list, ~10 units). Gone twice, 20h+
+// apart, and its feed 404s → switched off with a report in Admin (and an email if set).
+require('./channel-health')(app, { loadData, saveData, ytFetch, getApiKey, logEvent, rGet, rSet });
+
 // Channel Guide 2.0 prototype (guide.js + public/guide.html): cable-style guide
 // built only from cached data — no quota per request. Unlisted page at /guide.
 // Admin: /admin/guide.html (block, number and tag for every channel; saved in data.guide)

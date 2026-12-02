@@ -657,6 +657,20 @@
     </div>
   </div>
 
+  <!-- Channel Check (channel-health.js): channels deleted on YouTube are pulled, with a report -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">🩺 Channel Check</div>
+      <button class="btn btn-ghost btn-sm" id="chk-run" onclick="chkRun()">Check now</button>
+    </div>
+    <div class="section-body">
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.6rem">Once a day the server asks YouTube about every channel we carry. A channel that's gone (deleted by its owner or removed by YouTube) is switched off after two checks at least 20 hours apart, and listed here. Nothing is deleted: Restore puts it back.</div>
+      <div id="chk-status" style="font-family:'Barlow Condensed',sans-serif;font-size:0.85rem;margin-bottom:0.6rem">Loading…</div>
+      <div id="chk-waiting"></div>
+      <div id="chk-report"></div>
+    </div>
+  </div>
+
   <!-- Channel discovery — its own page: /admin/discover.html -->
   <div class="section">
     <div class="section-header">
@@ -3947,6 +3961,49 @@ setInterval(loadWebSubHealth, 120000);
 setInterval(loadFetchErrors, 60000);
 setInterval(loadLiveVerifier, 60000);
 setInterval(loadPushStatus, 60000);
+</script>
+<script>
+// ── Channel Check ──
+(function () {
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const when = (iso) => iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  const link = (id, name) => `<a href="https://www.youtube.com/channel/${esc(id)}" target="_blank" rel="noopener">${esc(name || id)}</a>`;
+  async function load() {
+    try {
+      const d = await (await fetch('/api/admin/channel-health')).json();
+      const r = d.lastResult;
+      document.getElementById('chk-status').innerHTML = d.busy ? 'Checking now…'
+        : !d.lastRun ? 'No check has run yet (the first one runs 10 minutes after the server starts).'
+        : r && r.ok ? `Last check ${when(d.lastRun)}: ${r.checked} channels, ${r.pulled.length} pulled, ${r.waiting.length} waiting on a second check.`
+        : `Last check ${when(d.lastRun)} stopped without changing anything: ${esc(r && r.error)}`;
+      document.getElementById('chk-waiting').innerHTML = d.waiting.length
+        ? `<div style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin:0.5rem 0 0.3rem">Missing once — checked again tomorrow</div>`
+          + d.waiting.map(w => `<div style="font-size:0.82rem;padding:0.2rem 0">${link(w.id, w.name)} <span style="color:var(--muted)">· first missed ${when(w.firstMissed)}</span></div>`).join('') : '';
+      const pulledNow = new Set(), rows = [];
+      // Newest first: a channel counts as pulled until a later "restored" entry
+      const seen = new Set();
+      d.report.forEach(e => { if (!seen.has(e.id)) { seen.add(e.id); if (e.action === 'pulled') pulledNow.add(e.id); } });
+      document.getElementById('chk-report').innerHTML = d.report.length
+        ? `<div style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin:0.7rem 0 0.3rem">Report</div>
+           <table style="width:100%;border-collapse:collapse;font-size:0.82rem"><tr style="color:var(--muted);text-align:left"><th>When</th><th>Channel</th><th>What happened</th><th>Why</th><th></th></tr>`
+          + d.report.map((e, i) => `<tr style="border-top:1px solid var(--border)"><td style="padding:0.3rem 0.4rem 0.3rem 0;white-space:nowrap">${when(e.at)}</td><td>${link(e.id, e.name)}${e.groups ? `<div style="color:var(--muted);font-size:0.72rem">${esc(e.groups.join(', '))}</div>` : ''}</td><td>${e.action === 'pulled' ? '⛔ Pulled' : '↩ Restored'}</td><td style="color:var(--muted)">${esc(e.reason)}</td><td>${e.action === 'pulled' && pulledNow.has(e.id) && d.report.findIndex(x => x.id === e.id) === i ? `<button class="btn btn-ghost btn-sm" onclick="chkRestore('${esc(e.id)}')">Restore</button>` : ''}</td></tr>`).join('')
+          + '</table>'
+        : '<div style="font-size:0.82rem;color:var(--muted)">Nothing has been pulled.</div>';
+    } catch (e) { document.getElementById('chk-status').textContent = 'Couldn\u2019t load the Channel Check.'; }
+  }
+  window.chkRun = async function () {
+    const b = document.getElementById('chk-run'); b.disabled = true; b.textContent = 'Checking…';
+    try { await fetch('/api/admin/channel-health/run', { method: 'POST' }); } catch (_) {}
+    b.disabled = false; b.textContent = 'Check now'; load();
+  };
+  window.chkRestore = async function (id) {
+    if (!confirm('Put this channel back on WeatherTV?')) return;
+    const r = await fetch('/api/admin/channel-health/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || 'Couldn\u2019t restore it.');
+    load();
+  };
+  load();
+})();
 </script>
 </body>
 </html>
