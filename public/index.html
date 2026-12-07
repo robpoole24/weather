@@ -1,4 +1,4 @@
-<!-- WeatherTV App — updated 2026-11-27T02:50:00Z build.1795821000 -->
+<!-- WeatherTV App — updated 2026-12-07T23:20:00Z build.1796684800 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -317,6 +317,10 @@
     touch-action: pan-x;
   }
   #main-nav::-webkit-scrollbar { display: none; }
+  /* The logo at the left of the channel bar: never scrolls away, never takes a click */
+  #main-nav .nav-logo { height: 40px; width: auto; flex-shrink: 0; align-self: center; position: sticky; left: 0; z-index: 2;
+    background: var(--surface); padding-right: 0.35rem; margin: -0.2rem 0; pointer-events: none; user-select: none; }
+  @media (max-width: 767px) { #main-nav .nav-logo { height: 34px; padding-right: 0.25rem; } }
 
   .nav-btn {
     font-family: 'Barlow Condensed', sans-serif;
@@ -1465,6 +1469,8 @@
   <nav id="main-nav" aria-label="Channel groups" style="position:relative;">
     <!-- CHANNELS opens the groups (Forecasters, Storm Chasers, Other Creators, NWS…) as a row
          under the video; picking one opens its channels. buildNavButtons() fills that row. -->
+    <!-- Weather TV logo: always at the left of the bar (it stays put when the buttons scroll) -->
+    <img class="nav-logo" src="/images/weathertv-logo-header.png" alt="WeatherTV" width="480" height="374" data-tv-skip>
     <button type="button" id="channels-btn" class="nav-btn" onclick="showPanel('channels', event)" aria-label="Channel groups">📡 CHANNELS</button>
     <button type="button" id="live-now-btn" class="nav-btn" onclick="showPanel('live-now', event)" style="display:none;" aria-label="View live channels">
       <span class="live-dot" style="margin-right:4px;" aria-hidden="true"></span>LIVE NOW
