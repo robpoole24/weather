@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-01T23:20:00Z build.1796167200 -->
+<!-- WeatherTV Radar — updated 2026-12-07T23:10:00Z build.1796684000 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -507,6 +507,11 @@
 
   .lp-row { display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.55rem; border-radius:6px; cursor:pointer; border:1px solid transparent; transition:background 0.12s, border-color 0.12s; }
   .lp-row:hover { background:var(--surface2); }
+  #lp-on { padding:0.45rem 0.9rem 0.55rem; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center; }
+  #lp-on:empty { display:none; }
+  #lp-on .lp-on-label { font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); width:100%; }
+  #lp-on button { font:inherit; font-size:0.72rem; color:var(--text); background:rgba(0,180,216,0.12); border:1px solid var(--accent); border-radius:12px; padding:0.15rem 0.5rem; cursor:pointer; white-space:nowrap; }
+  #lp-on button:hover, #lp-on button.tv-focus { background:rgba(0,180,216,0.3); }
   /* White Christmas Watch */
   .xm-pin { background:none; border:none; }
   .xm { display:inline-flex; align-items:center; gap:3px; padding:2px 7px 2px 4px; border-radius:13px; font:700 13px/1 'Barlow Condensed',sans-serif; color:#fff; white-space:nowrap; box-shadow:0 1px 4px rgba(0,0,0,.55); }
@@ -1303,6 +1308,8 @@
       <button class="lp-head-btn" onclick="toggleLayerPanel(false)">✕</button>
     </div>
   </div>
+  <!-- Everything that's on right now, wherever it sits in the list (✕ turns it off) -->
+  <div id="lp-on"></div>
 
   <div class="lp-section">
     <div class="lp-section-label">Radar</div>
@@ -10122,7 +10129,7 @@ function _xmShadeDraw() {
   const o = _xmData && _xmData.outlook; if (!o || !o.areas) return;
   if (!map.getPane('xmShade')) { const p = map.createPane('xmShade'); p.style.zIndex = 395; p.style.pointerEvents = 'none'; }
   _xmShade = L.layerGroup(o.areas.flatMap(a => a.polys.map(pl => L.polygon(pl, { pane: 'xmShade', stroke: false, interactive: false,
-    fillColor: a.cat === 'above' ? '#f97316' : '#3b82f6', fillOpacity: a.p >= 50 ? 0.1 : a.p >= 40 ? 0.08 : 0.05 })))).addTo(map);
+    fillColor: a.cat === 'above' ? '#ea580c' : '#2563eb', fillOpacity: a.p >= 50 ? 0.2 : 0.16 })))).addTo(map);
 }
 function _xmLegend(msg) {
   const el = _seasonLegendBox('white-xmas'); if (!el) return;
@@ -10134,7 +10141,7 @@ function _xmLegend(msg) {
   el.innerHTML = _legTitle('🎄 White Christmas Watch')
     + `<div style="font-size:0.65rem;color:var(--muted);margin-bottom:0.2rem">Chance of 1″+ snow on the ground Christmas morning · ${when}</div>`
     + `<div class="leg-row">❄️ <span>Likely white (70%+)</span></div><div class="leg-row"><span style="opacity:.55">❄️🎄</span> <span>Toss-up</span></div><div class="leg-row">🎄 <span>Likely green (under 20%)</span></div>`
-    + (d.outlook ? `<div class="leg-row"><span style="display:inline-block;width:16px;height:10px;background:#f97316;opacity:.6;border-radius:2px"></span> Leans warmer <span style="display:inline-block;width:16px;height:10px;background:#3b82f6;opacity:.7;border-radius:2px;margin-left:6px"></span> Leans colder</div>` : '')
+    + (d.outlook ? `<div class="leg-row"><span style="display:inline-block;width:16px;height:10px;background:#ea580c;opacity:.55;border-radius:2px"></span> Leans warmer <span style="display:inline-block;width:16px;height:10px;background:#2563eb;opacity:.55;border-radius:2px;margin-left:6px"></span> Leans colder</div>` : '')
     + _legNote((d.sources || []).join(' · ') + ' · Updated ' + new Date(d.updated).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
   _seasonLegendVisibility();
 }
@@ -10322,11 +10329,31 @@ function renderPanel(){
   document.getElementById('lp-precip').innerHTML=PRECIP_ITEMS.map(toggleRowHTML).join('');
   document.getElementById('lp-tropical').innerHTML=TROPICAL_ITEMS.map(toggleRowHTML).join('');
   renderSeasonal();
+  renderOnNow();
   // Site picker is needed if Velocity/SRV/Echo Tops is the active paint,
   // OR CC is toggled on — these are independent now, so both are checked.
   const needsSite=(activePaint in SS_PRODUCTS)||overlayState['cc'];
   document.getElementById('site-picker').style.display=needsSite?'block':'none';
 }
+// "On now": every layer that's showing, even ones in collapsed sections further
+// down, so nothing is ever on without you being able to see it (and turn it off)
+function renderOnNow() {
+  const box = document.getElementById('lp-on'); if (!box) return;
+  const paint = activePaint ? BASEMAP_ITEMS.concat(RADAR_ITEMS).find(i => i.id === activePaint) : null;
+  const on = OVERLAY_ITEMS.filter(i => overlayState[i.id] && i.id !== 'banner');
+  const chip = (id, kind, name) => `<button type="button" data-on-id="${id}" data-on-kind="${kind}" aria-label="Turn off ${name}">${name} ✕</button>`;
+  box.innerHTML = (paint || on.length)
+    ? '<span class="lp-on-label">On now</span>' + (paint ? chip(paint.id, 'paint', paint.name) : '') + on.map(i => chip(i.id, 'toggle', i.name)).join('')
+    : '';
+}
+document.getElementById('lp-on').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-on-id]'); if (!b) return;
+  e.stopPropagation();
+  const id = b.dataset.onId;
+  if (b.dataset.onKind === 'paint') togglePaint(id);
+  else { overlayState[id] = false; applyOverlay(id, false); }
+  renderPanel();
+});
 document.getElementById('layer-panel').addEventListener('click',(e)=>{
   const row=e.target.closest('.lp-row'); if(!row) return;
   const id=row.dataset.id, kind=row.dataset.kind;
