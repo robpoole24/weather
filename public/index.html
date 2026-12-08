@@ -1,4 +1,4 @@
-<!-- WeatherTV App — updated 2026-12-07T23:20:00Z build.1796684800 -->
+<!-- WeatherTV App — updated 2026-12-07T23:25:00Z build.1796685100 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -317,10 +317,12 @@
     touch-action: pan-x;
   }
   #main-nav::-webkit-scrollbar { display: none; }
-  /* The logo at the left of the channel bar: never scrolls away, never takes a click */
-  #main-nav .nav-logo { height: 40px; width: auto; flex-shrink: 0; align-self: center; position: sticky; left: 0; z-index: 2;
-    background: var(--surface); padding-right: 0.35rem; margin: -0.2rem 0; pointer-events: none; user-select: none; }
-  @media (max-width: 767px) { #main-nav .nav-logo { height: 34px; padding-right: 0.25rem; } }
+  /* The logo at the left of the channel bar, outside it: the buttons scroll between the logo and the edge */
+  #nav-row { display: flex; align-items: center; flex-shrink: 0; min-width: 0; border-bottom: 1px solid var(--border); }
+  #nav-row > #main-nav { flex: 1 1 auto; min-width: 0; border-bottom: none; }
+  #nav-row .nav-logo { height: 40px; width: auto; flex-shrink: 0; margin: 0 0.4rem 0 0.6rem; padding-right: 0.45rem; border-right: 1px solid var(--border); pointer-events: none; user-select: none; }
+  @media (max-width: 767px) { #nav-row .nav-logo { height: 34px; margin: 0 0.25rem 0 0.4rem; padding-right: 0.35rem; } }
+  html.embed-guide #nav-row { display: none !important; }
 
   .nav-btn {
     font-family: 'Barlow Condensed', sans-serif;
@@ -1466,11 +1468,12 @@
 <div id="control-bar" role="region" aria-label="Channel navigation">
 
   <!-- Main nav -->
+  <!-- Weather TV logo beside the channel bar: the bar scrolls in its own space, never behind the logo -->
+  <div id="nav-row">
+  <img class="nav-logo" src="/images/weathertv-logo-header.png" alt="WeatherTV" width="480" height="374" data-tv-skip>
   <nav id="main-nav" aria-label="Channel groups" style="position:relative;">
     <!-- CHANNELS opens the groups (Forecasters, Storm Chasers, Other Creators, NWS…) as a row
          under the video; picking one opens its channels. buildNavButtons() fills that row. -->
-    <!-- Weather TV logo: always at the left of the bar (it stays put when the buttons scroll) -->
-    <img class="nav-logo" src="/images/weathertv-logo-header.png" alt="WeatherTV" width="480" height="374" data-tv-skip>
     <button type="button" id="channels-btn" class="nav-btn" onclick="showPanel('channels', event)" aria-label="Channel groups">📡 CHANNELS</button>
     <button type="button" id="live-now-btn" class="nav-btn" onclick="showPanel('live-now', event)" style="display:none;" aria-label="View live channels">
       <span class="live-dot" style="margin-right:4px;" aria-hidden="true"></span>LIVE NOW
@@ -1505,6 +1508,7 @@
       <button type="button" id="radio-btn" class="nav-btn" onclick="showPanel('radio', event)" aria-label="NOAA Weather Radio, live">📻 Radio</button>
     </div>
   </nav>
+  </div>
 
   <!-- Autocomplete dropdown — lives OUTSIDE <nav> so nav's overflow-y:hidden can't clip it.
        Positioned absolutely relative to #control-bar (which gets position:relative below). -->
