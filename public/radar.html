@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-07T23:10:00Z build.1796684000 -->
+<!-- WeatherTV Radar — updated 2026-12-10T08:00:00Z build.1796889600 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -1471,6 +1471,11 @@
   <div class="lp-section">
     <div class="lp-section-label">Tropical &amp; Coast</div>
     <div id="lp-tropical"></div>
+  </div>
+
+  <div class="lp-section">
+    <div class="lp-section-label">Climate</div>
+    <div id="lp-climate"></div>
   </div>
 
   <div class="lp-section">
@@ -3276,7 +3281,7 @@ async function renderAlertLayers() {
 
     if (_typeShown) activeAlertFeatures.push({
       event, color: s.color, headline: props.headline || event,
-      areaDesc: props.areaDesc || '', expires, fullText,
+      areaDesc: props.areaDesc || '', expires, fullText, tags: alertTags(props),
       geometry: geom,
     });
 
@@ -3341,6 +3346,42 @@ function updateAlertLegend() {
     : '<div class="leg-row" style="color:var(--muted)">No alerts on the map right now</div>';
 }
 
+// ── Impact-based warning tags (tornado, severe thunderstorm, flash flood and, since
+// Dec 2026, Extreme Wind Warnings — NWS SCN 26-84) → small badges on the alert card.
+// api.weather.gov turns the tag lines at the bottom of a warning into "parameters".
+// The Extreme Wind key names aren't published yet, so they're matched loosely, and the
+// warning's own tag lines ("EXTREME WIND THREAT...CATASTROPHIC") are read as a backup.
+// Anything missing or unrecognised just means no badge.
+function alertTags(props) {
+  const P = (props && props.parameters) || {}, out = [];
+  const first = (re) => { for (const k of Object.keys(P)) if (re.test(k)) { const v = (P[k] || [])[0]; if (v) return String(v).trim(); } return ''; };
+  const text = String((props && props.description) || '');
+  const line = (re) => { const m = re.exec(text); return m ? m[1].trim() : ''; };
+  const nice = (v) => v.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  const threat = (v, what) => {
+    const u = v.toUpperCase();
+    if (u === 'CATASTROPHIC') out.push({ t: '⚠ Catastrophic ' + what, lvl: 3 });
+    else if (u === 'DESTRUCTIVE') out.push({ t: '⚠ Destructive ' + what, lvl: 3 });
+    else if (u === 'CONSIDERABLE') out.push({ t: 'Considerable ' + what, lvl: 2 });
+  };
+  threat(first(/^tornadoDamageThreat$/i), 'damage threat');
+  threat(first(/^thunderstormDamageThreat$/i), 'damage threat');
+  threat(first(/^flashFloodDamageThreat$/i), 'flood threat');
+  if (/Extreme Wind/i.test((props && props.event) || '')) {
+    threat(first(/extreme.?wind.*threat|wind.?damage.?threat/i) || line(/EXTREME WIND (?:DAMAGE )?THREAT\.\.\.\s*([A-Z ]+)/), 'wind threat');
+    const src = first(/extreme.?wind(detection|source)?$/i) || line(/EXTREME WIND\.\.\.\s*([A-Z ]+)/);
+    if (src) out.push({ t: 'Extreme wind ' + src.toLowerCase(), lvl: 1 });
+    const mx = first(/^maxWind$|maxSustained/i) || line(/MAX WIND\.\.\.\s*([^\n]+)/);
+    if (mx) out.push({ t: 'Winds ' + mx.replace(/\s+/g, ' ').toLowerCase().replace('mph', 'mph'), lvl: 1 });
+  }
+  const det = first(/^tornadoDetection$/i); if (det) out.push({ t: 'Tornado ' + det.toLowerCase(), lvl: 1 });
+  const gust = first(/^maxWindGust$/i); if (gust && !/Extreme Wind/i.test(props.event || '')) out.push({ t: 'Gusts ' + gust.toLowerCase(), lvl: 1 });
+  const hail = first(/^maxHailSize$/i); if (hail && +hail > 0) out.push({ t: hail + '″ hail', lvl: 1 });
+  return out;
+}
+const _tagHTML = (tags) => (tags && tags.length) ? '<div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:4px">' + tags.map(t =>
+  `<span style="font-size:0.68rem;font-weight:700;padding:1px 6px;border-radius:9px;${t.lvl === 3 ? 'background:#7f1d1d;color:#fff;border:1px solid #f87171' : t.lvl === 2 ? 'background:#78350f;color:#fff;border:1px solid #fbbf24' : 'background:rgba(255,255,255,0.08);color:#c8dde8;border:1px solid rgba(255,255,255,0.2)'}">${String(t.t).replace(/[&<>"]/g, '')}</span>`).join('') + '</div>' : '';
+
 // ── Combined alert + MCD popup — handles overlapping polygons ─────────────
 // Clicking the map finds every active alert polygon AND every active MCD
 // polygon containing that point. Alerts (Warnings/Watches/Advisories) are
@@ -3360,6 +3401,7 @@ map.on('click', (e) => {
     <div${i > 0 ? ' style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.15);"' : ''}>
       <div class="ev" style="color:${a.color}">${a.event}${totalMatches > 1 ? ` <span style="color:#7a9bb5;font-size:0.7rem;font-weight:400;">(${i+1} of ${totalMatches})</span>` : ''}</div>
       <div style="margin-top:4px;font-weight:600">${a.headline}</div>
+      ${_tagHTML(a.tags)}
       <div style="margin-top:4px;font-size:0.75rem;color:#7a9bb5">${a.areaDesc}</div>
       <div class="exp">Expires: ${a.expires}</div>
       ${window.WTV_HODO && /Tornado|Severe Thunderstorm|Extreme Wind|Special Weather Statement/.test(a.event) ? WTV_HODO.button(e.latlng.lat, e.latlng.lng, a.event) : ''}
@@ -3464,7 +3506,7 @@ function stopAlertSound() {
   if (_alertAudio) { try { _alertAudio.pause(); } catch (_) {} _alertAudio = null; }
 }
 
-// ── Test mode: radar.html?testAlert=tornado | svr | flood | emergency ───────
+// ── Test mode: radar.html?testAlert=tornado | svr | flood | emergency | eww ─
 // Drops a clearly-labelled fake warning on your location (or the map center)
 // so the banner, notification and sound can be checked without real weather.
 function injectTestAlert(data) {
@@ -3473,7 +3515,7 @@ function injectTestAlert(data) {
   if (typeof userLat !== 'number' || typeof userLng !== 'number') {
     const c = map.getCenter(); userLat = c.lat; userLng = c.lng;
   }
-  const events = { tornado: 'Tornado Warning', emergency: 'Tornado Warning', svr: 'Severe Thunderstorm Warning', flood: 'Flash Flood Warning' };
+  const events = { tornado: 'Tornado Warning', emergency: 'Tornado Warning', svr: 'Severe Thunderstorm Warning', flood: 'Flash Flood Warning', eww: 'Extreme Wind Warning' };
   const event = events[kind] || 'Tornado Warning';
   const d = 0.15;
   data.features = data.features.filter(f => !String(f.properties?.id || '').startsWith('wtv-test-'));
@@ -3484,7 +3526,10 @@ function injectTestAlert(data) {
       id: 'wtv-test-' + kind, event,
       headline: `TEST — ${kind === 'emergency' ? 'TORNADO EMERGENCY' : event} (not a real warning)`,
       areaDesc: 'WeatherTV test alert — not a real warning',
-      description: 'This is a WeatherTV test of the location banner, notification and alert sound. No real warning is in effect.',
+      // eww: the new impact-based Extreme Wind Warning, from NOAA's own example (SCN 26-84 Product Description Document)
+      description: kind === 'eww'
+        ? 'TEST (not a real warning). At 718 AM CDT, Doppler radar indicated extreme winds associated with Hurricane [NAME] are imminent, moving northeast at 15 mph. THIS IS AN EXTREMELY DANGEROUS AND LIFE-THREATENING SITUATION! TAKE COVER NOW!\n\nHAZARD...Extreme hurricane winds over 115 mph.\n\nSOURCE...Radar indicated.\n\nIMPACT...Well-built structures can sustain severe damage with loss of most of the roof and/or some exterior walls. Move immediately to the safe room in your shelter to protect yourself from flying debris.\n\nEXTREME WIND...OBSERVED\nEXTREME WIND THREAT...CATASTROPHIC\nMAX WIND...> 115 MPH'
+        : 'This is a WeatherTV test of the location banner, notification and alert sound. No real warning is in effect.',
       instruction: '', onset: new Date().toISOString(),
       expires: new Date(Date.now() + 30 * 60000).toISOString(),
       parameters: kind === 'emergency' ? { tornadoDamageThreat: ['CATASTROPHIC'] } : {},
@@ -6330,6 +6375,115 @@ async function startEnso() {
 }
 function stopEnso() { if (_ensoLayer) { map.removeLayer(_ensoLayer); _ensoLayer = null; } document.getElementById('sl-enso')?.remove(); _seasonLegendVisibility(); }
 
+// ── Climate layers: ocean temperature vs normal, Great Lakes vs normal, sea level rise ──
+const _fC = (f) => Math.round((f - 32) * 5 / 9 * 10) / 10;           // °F → °C (absolute)
+const _dC = (f) => Math.round(f * 5 / 9 * 10) / 10;                  // °F difference → °C difference
+const _sgn = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v);
+const _climDate = (iso) => { try { return new Date(iso + 'T12:00:00Z').toLocaleDateString([], { month: 'short', day: 'numeric' }); } catch (_) { return iso; } };
+
+// Ocean temperature vs normal — NASA GIBS, JPL MUR SST anomaly (daily, ~1 km, ±3 °C scale)
+let _sstAnomLayer = null;
+function startSstAnom() {
+  if (_sstAnomLayer) return;
+  _sstAnomLayer = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png', {
+    maxNativeZoom: 7, maxZoom: 18, opacity: 0.72, zIndex: 240, crossOrigin: false,
+    attribution: 'Ocean temperature vs normal: <a href="https://podaac.jpl.nasa.gov/MEaSUREs-MUR" target="_blank" rel="noopener">NASA JPL MUR</a> via NASA GIBS',
+  }).addTo(map);
+  const el = _seasonLegendBox('sst-anom');
+  if (el) el.innerHTML = _legTitle('🌡 Ocean temperature vs normal')
+    + '<div style="height:10px;border-radius:3px;margin:4px 0 2px;background:linear-gradient(90deg,#6500ce,#9109cc,#087cfb,#03f8fa,#88ff84,#bff4a3,#cacab7,#fff679,#ffb601,#ff7100,#f90113,#d30085,#780000)"></div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:0.6rem;color:#c8ddf0"><span>5°F colder</span><span>normal</span><span>5°F warmer</span></div>'
+    + _legNote('How far today\'s sea-surface temperature is from the normal for this date. Warm water fuels hurricanes, heavier rain and coral bleaching. Updated daily; about 2 days behind.');
+}
+function stopSstAnom() { if (_sstAnomLayer) { map.removeLayer(_sstAnomLayer); _sstAnomLayer = null; } document.getElementById('sl-sst-anom')?.remove(); _seasonLegendVisibility(); }
+
+// Great Lakes vs normal — NOAA GLERL GLSEA lake-average temperature vs 1995–last-year average
+let _lakesLayer = null, _lakesSmall = null;
+// Lake St. Clair is small: its label only shows from zoom 7 so it doesn't sit on Erie's
+function _lakesZoom() { if (!_lakesLayer || !_lakesSmall) return; const on = map.getZoom() >= 7; if (on && !_lakesLayer.hasLayer(_lakesSmall)) _lakesLayer.addLayer(_lakesSmall); else if (!on && _lakesLayer.hasLayer(_lakesSmall)) _lakesLayer.removeLayer(_lakesSmall); }
+function _lakeColor(d) { return d >= 4 ? '#dc2626' : d >= 2 ? '#f97316' : d >= 0.5 ? '#facc15' : d > -0.5 ? '#cbd5e1' : d > -2 ? '#7dd3fc' : d > -4 ? '#3b82f6' : '#6366f1'; }
+async function startLakesAnom() {
+  if (_lakesLayer) return;
+  _lakesLayer = L.layerGroup().addTo(map);
+  const el = _seasonLegendBox('lakes-anom');
+  if (el) el.innerHTML = _legTitle('🌊 Great Lakes vs normal') + _legNote('Loading lake temperatures…');
+  let d = null;
+  try { d = await fetch('/api/great-lakes-temps').then(r => r.ok ? r.json() : Promise.reject()); } catch (_) {}
+  if (!_lakesLayer) return;
+  if (!d || !(d.lakes || []).length) { if (el) el.innerHTML = _legTitle('🌊 Great Lakes vs normal') + _legNote('Lake temperatures are unavailable right now. We\'ll try again next time you turn this on.'); return; }
+  d.lakes.forEach(k => {
+    const col = _lakeColor(k.diff);
+    const word = Math.abs(k.diff) < 0.5 ? 'About normal' : (k.diff > 0 ? 'Warmer' : 'Colder') + ' than normal';
+    const pop = `<div class="alert-popup"><div class="ev" style="color:${col}">${k.name}</div>`
+      + `<div style="font-size:0.8rem;color:#e8f4fd;margin-top:4px"><b>${k.temp}°F</b> (${_fC(k.temp)}°C) lake-wide average</div>`
+      + `<div style="font-size:0.76rem;color:#c8ddf0;margin-top:2px">Normal for ${_climDate(k.date)}: ${k.normal}°F · <b style="color:${col}">${word} (${_sgn(k.diff)}°F)</b></div>`
+      + `<div style="font-size:0.66rem;color:var(--muted);margin-top:6px;line-height:1.35">Warm lakes mean heavier lake-effect snow and later ice; cold lakes mean earlier ice. Normal is the ${k.period || '1995–2025'} average from satellite measurements (NOAA GLERL).</div></div>`;
+    const mk = L.marker([k.lat, k.lon], { icon: L.divIcon({ className: '', iconSize: null,
+      html: `<div style="transform:translate(-50%,-50%);text-align:center;white-space:nowrap;background:rgba(10,14,20,0.82);border:2px solid ${col};border-radius:8px;padding:2px 7px;font-family:'Barlow Condensed',sans-serif;cursor:pointer">`
+        + `<div style="font:800 15px/1.1 'Barlow Condensed',sans-serif;color:${col}">${_sgn(k.diff)}°F</div>`
+        + `<div style="font-size:10px;color:#c8ddf0;letter-spacing:0.04em">${k.name.replace('Lake ', '').toUpperCase()} ${k.temp}°</div></div>` }) })
+      .bindPopup(pop, { maxWidth: 280 });
+    if (k.id === 'c') _lakesSmall = mk; else mk.addTo(_lakesLayer);
+  });
+  map.on('zoomend', _lakesZoom); _lakesZoom();
+  const when = d.lakes[0] ? _climDate(d.lakes[0].date) : '';
+  const sw = (c, t) => `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:6px"><span style="width:9px;height:9px;border-radius:2px;background:${c}"></span>${t}</span>`;
+  if (el) el.innerHTML = _legTitle('🌊 Great Lakes vs normal' + (when ? ' · ' + when : ''))
+    + `<div style="font-size:0.6rem;color:#c8ddf0;margin:3px 0;line-height:1.7">${sw('#6366f1', '4°+ colder')}${sw('#7dd3fc', 'colder')}${sw('#cbd5e1', 'normal')}${sw('#facc15', 'warmer')}${sw('#f97316', '2°+')}${sw('#dc2626', '4°+')}</div>`
+    + _legNote('Each lake\'s average surface temperature compared with the normal for this date. Tap a lake for details.');
+}
+function stopLakesAnom() { map.off('zoomend', _lakesZoom); _lakesSmall = null; if (_lakesLayer) { map.removeLayer(_lakesLayer); _lakesLayer = null; } document.getElementById('sl-lakes-anom')?.remove(); _seasonLegendVisibility(); }
+
+// Sea level rise — NOAA tide-gauge trends + NOAA Office for Coastal Management inundation (1–10 ft)
+let _slrLayer = null, _slrFlood = null, _slrFt = 3;
+function _slrColor(inPerDecade) { const c = inPerDecade * 10; return c < 0 ? '#38bdf8' : c < 6 ? '#fde047' : c < 12 ? '#fb923c' : c < 24 ? '#ef4444' : '#a21caf'; }
+function _slrSetFt(ft) {
+  _slrFt = Math.max(1, Math.min(10, ft));
+  if (_slrFlood) { map.removeLayer(_slrFlood); _slrFlood = null; }
+  if (_slrLayer) {
+    _slrFlood = L.tileLayer(`https://coast.noaa.gov/arcgis/rest/services/dc_slr/slr_${_slrFt}ft/MapServer/tile/{z}/{y}/{x}`, {
+      maxNativeZoom: 16, maxZoom: 18, opacity: 0.75, zIndex: 245,
+      attribution: 'Sea level rise: <a href="https://coast.noaa.gov/slr/" target="_blank" rel="noopener">NOAA Office for Coastal Management</a>',
+    }).addTo(map);
+  }
+  const v = document.getElementById('slr-ft-val'); if (v) v.textContent = _slrFt + ' ft';
+}
+async function startSeaLevel() {
+  if (_slrLayer) return;
+  _slrLayer = L.layerGroup().addTo(map);
+  _slrSetFt(_slrFt);
+  const el = _seasonLegendBox('sea-level');
+  const btn = (id, t) => `<button type="button" id="${id}" style="background:rgba(0,180,216,0.12);border:1px solid rgba(0,180,216,0.4);color:#e8f4fd;border-radius:5px;width:28px;height:24px;font-weight:800;cursor:pointer">${t}</button>`;
+  const sw = (c, t) => `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:6px"><span style="width:9px;height:9px;border-radius:50%;background:${c}"></span>${t}</span>`;
+  if (el) {
+    el.innerHTML = _legTitle('📈 Sea level rise')
+      + `<div style="display:flex;align-items:center;gap:6px;margin:4px 0;font-size:0.68rem;color:#c8ddf0">If the sea rose ${btn('slr-ft-down', '−')}<b id="slr-ft-val" style="min-width:34px;text-align:center;color:#e8f4fd">${_slrFt} ft</b>${btn('slr-ft-up', '+')}</div>`
+      + `<div style="font-size:0.6rem;color:#c8ddf0;line-height:1.6"><span style="display:inline-block;width:10px;height:10px;background:#1e3a8a;border-radius:2px;vertical-align:-1px"></span> under water at high tide &nbsp;<span style="display:inline-block;width:10px;height:10px;background:#22c55e;border-radius:2px;vertical-align:-1px"></span> low-lying, cut off</div>`
+      + `<div style="font-size:0.6rem;color:#c8ddf0;margin-top:4px;line-height:1.7">Tide gauges, rise per century so far:<br>${sw('#38bdf8', 'falling')}${sw('#fde047', '< 6 in')}${sw('#fb923c', '6–12 in')}${sw('#ef4444', '1–2 ft')}${sw('#a21caf', '2 ft +')}</div>`
+      + _legNote('NOAA projects about 1 ft of rise along U.S. coasts by 2050 and 2–4 ft or more by 2100, depending on emissions. Zoom in on a coast to see the flooding. Coastal U.S. only.');
+    document.getElementById('slr-ft-down')?.addEventListener('click', () => _slrSetFt(_slrFt - 1));
+    document.getElementById('slr-ft-up')?.addEventListener('click', () => _slrSetFt(_slrFt + 1));
+  }
+  let d = null;
+  try { d = await fetch('/api/sea-level-trends').then(r => r.ok ? r.json() : Promise.reject()); } catch (_) {}
+  if (!_slrLayer || !d) return;
+  (d.stations || []).forEach(s => {
+    const col = _slrColor(s.trend), century = Math.round(s.trend * 10 * 10) / 10;
+    const pop = `<div class="alert-popup"><div class="ev" style="color:${col}">${s.name}</div>`
+      + `<div style="font-size:0.8rem;color:#e8f4fd;margin-top:4px"><b>${century >= 0 ? '+' : '−'}${Math.abs(century)} in per century</b> (${s.trend >= 0 ? '+' : '−'}${Math.abs(s.trend)} in per decade)</div>`
+      + `<div style="font-size:0.72rem;color:#c8ddf0;margin-top:2px">Measured ${s.start}–${s.end} at this NOAA tide gauge.</div>`
+      + `<div style="font-size:0.66rem;color:var(--muted);margin-top:6px;line-height:1.35">This is the long-term average rate. Many gauges have risen faster in recent decades. Where land is sinking (like Louisiana) the sea rises faster; where land is rising (like Alaska) it can fall.</div>`
+      + `<div style="margin-top:6px"><a href="https://tidesandcurrents.noaa.gov/sltrends/sltrends_station.shtml?id=${encodeURIComponent(s.id)}" target="_blank" rel="noopener" style="color:#00b4d8;font-size:0.72rem">NOAA trend chart ↗</a></div></div>`;
+    L.circleMarker([s.lat, s.lon], { radius: 6, color: '#0a0e14', weight: 1.5, fillColor: col, fillOpacity: 0.95 })
+      .bindPopup(pop, { maxWidth: 280 }).addTo(_slrLayer);
+  });
+}
+function stopSeaLevel() {
+  if (_slrFlood) { map.removeLayer(_slrFlood); _slrFlood = null; }
+  if (_slrLayer) { map.removeLayer(_slrLayer); _slrLayer = null; }
+  document.getElementById('sl-sea-level')?.remove(); _seasonLegendVisibility();
+}
+
 // ── WPC Excessive Rainfall Outlook ───────────────────────────────────────────
 let _eroLayer = null;
 function startERO() {
@@ -6764,6 +6918,84 @@ const _nhcLayers = {}, _nhcPanels = {}, _nhcTrackLayers = {};
 // past track(12), past points(11) — per AT1; same offset pattern for each slot.
 const NHC_WMS_BASE = 'https://mapservices.weather.noaa.gov/tropical/services/tropical/NHC_tropical_weather/MapServer/WMSServer';
 const NHC_REST_BASE = 'https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather/MapServer';
+
+// ── NHC forecaster discussions (Tropical layer) ──────────────────────────────
+// /api/nhc-discussions: basin Tropical Weather Discussions + each storm's
+// Forecast Discussion. Off-season basins say when they last ran.
+let _nhcDisc = null, _nhcDiscAt = 0;
+async function _loadNhcDiscussions() {
+  if (_nhcDisc && Date.now() - _nhcDiscAt < 15 * 60 * 1000) return _nhcDisc;
+  const r = await fetch('/api/nhc-discussions');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  _nhcDisc = await r.json(); _nhcDiscAt = Date.now();
+  return _nhcDisc;
+}
+function _discWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function _escTxt(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+async function _appendDiscussions(el) {
+  if (!el) return;
+  let box = el.querySelector('.nhc-disc-box');
+  if (!box) { box = document.createElement('div'); box.className = 'nhc-disc-box'; el.appendChild(box); }
+  box.style.cssText = 'margin-top:0.55rem;padding-top:0.45rem;border-top:1px solid rgba(0,180,216,0.2)';
+  box.innerHTML = '<div style="font-size:0.62rem;color:var(--muted)">Loading forecaster discussions…</div>';
+  let d;
+  try { d = await _loadNhcDiscussions(); } catch (e) { box.innerHTML = '<div style="font-size:0.62rem;color:var(--muted)">Forecaster discussions unavailable right now.</div>'; return; }
+  const rows = (d.basins || []).map(b => {
+    const live = !b.paused && b.text;
+    const sub = live ? 'Issued ' + _discWhen(b.issued)
+      : 'Paused for the off-season' + (b.issued ? ' · last issued ' + _discWhen(b.issued) : '');
+    return '<button type="button" class="nhc-disc-btn" data-basin="' + b.id + '"' + (live ? '' : ' disabled') +
+      ' style="display:block;width:100%;text-align:left;background:' + (live ? 'rgba(0,180,216,0.08)' : 'transparent') + ';border:1px solid rgba(0,180,216,' + (live ? '0.35' : '0.12') + ');border-radius:6px;padding:0.3rem 0.45rem;margin-bottom:0.3rem;color:#e8f4fd;font:inherit;cursor:' + (live ? 'pointer' : 'default') + '">' +
+      '<div style="font-weight:700;font-size:0.74rem">' + (live ? '📝 ' : '⏸ ') + _escTxt(b.name) + '</div>' +
+      '<div style="font-size:0.62rem;color:var(--muted)">' + sub + '</div></button>';
+  }).join('');
+  box.innerHTML = '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:0.68rem;font-weight:700;color:#00b4d8;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:0.35rem">Forecaster discussions</div>' + rows;
+  box.querySelectorAll('.nhc-disc-btn:not([disabled])').forEach(btn => {
+    btn.addEventListener('click', () => openNhcDiscussion('basin', btn.dataset.basin));
+  });
+}
+async function openNhcDiscussion(kind, key) {
+  let d; try { d = await _loadNhcDiscussions(); } catch (e) { d = null; }
+  let title = 'Forecaster discussion', issued = '', text = '';
+  if (d && kind === 'basin') {
+    const b = (d.basins || []).find(x => x.id === key);
+    if (b) { title = b.name + ' Tropical Weather Discussion'; issued = b.issued; text = b.text; }
+  } else if (d && kind === 'storm') {
+    const k = String(key || '').toUpperCase(), storms = d.storms || {};
+    const s = storms[k] || storms[k.split(/\s+/).pop()] ||
+      Object.values(storms).find(x => k.includes(String(x.name || '').toUpperCase()));
+    if (s) { title = s.name + ' — Forecast Discussion' + (s.adv ? ' #' + s.adv : ''); issued = s.issued; text = s.text; }
+  }
+  if (!text) text = 'This discussion is not available right now. NHC posts every discussion at nhc.noaa.gov.';
+  let ov = document.getElementById('nhc-disc-reader');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'nhc-disc-reader';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;padding:1rem';
+    ov.addEventListener('click', e => { if (e.target === ov) closeNhcDiscussion(); });
+    document.addEventListener('keydown', e => {
+      if ((e.key === 'Escape' || e.key === 'GoBack' || e.keyCode === 196) && ov.style.display !== 'none') { e.preventDefault(); closeNhcDiscussion(); }
+    }, true);
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = '<div role="dialog" aria-modal="true" aria-label="' + _escTxt(title) + '" style="background:#0a0e14;border:1px solid rgba(0,180,216,0.4);border-radius:10px;width:min(760px,100%);max-height:88vh;display:flex;flex-direction:column">' +
+    '<div style="display:flex;align-items:center;gap:0.6rem;padding:0.6rem 0.85rem;border-bottom:1px solid rgba(0,180,216,0.2)">' +
+    '<div style="flex:1"><div style="font-family:\'Barlow Condensed\',sans-serif;font-weight:700;font-size:1.05rem;color:#e8f4fd">' + _escTxt(title) + '</div>' +
+    (issued ? '<div style="font-size:0.7rem;color:var(--muted)">Issued ' + _discWhen(issued) + ' · written by the forecasters on duty</div>' : '') + '</div>' +
+    '<button type="button" id="nhc-disc-close" style="background:#00b4d8;color:#001018;border:0;border-radius:6px;padding:0.35rem 0.8rem;font-weight:700;cursor:pointer">Close</button></div>' +
+    '<pre id="nhc-disc-text" tabindex="0" style="margin:0;padding:0.8rem 0.95rem;overflow:auto;white-space:pre-wrap;font:0.82rem/1.45 ui-monospace,Consolas,monospace;color:#d6e6f2;outline:none">' + _escTxt(text) + '</pre></div>';
+  ov.style.display = 'flex';
+  document.getElementById('nhc-disc-close').addEventListener('click', closeNhcDiscussion);
+  setTimeout(() => { const b = document.getElementById('nhc-disc-close'); if (b) b.focus(); }, 30);
+}
+function closeNhcDiscussion() {
+  const ov = document.getElementById('nhc-disc-reader');
+  if (ov) { ov.style.display = 'none'; ov.innerHTML = ''; }
+}
 
 // Tropical Weather Outlook (TWO) — shows invest areas with 2-day and 7-day
 // formation probability BEFORE storms are named. This is the key layer for
@@ -7390,6 +7622,8 @@ async function refreshTropicalPanel() {
             </table>` : ''}
           <div style="border-top:1px solid rgba(0,180,216,0.15);padding-top:0.3rem;
             display:flex;flex-direction:column;gap:0.2rem">
+            <a href="#" onclick="openNhcDiscussion('storm', ${JSON.stringify(String(storm.name||'')).replace(/"/g,'&quot;')});return false"
+               style="color:#00b4d8;font-size:0.7rem;text-decoration:none">📝 Forecaster's Discussion</a>
             <a href="https://www.nhc.noaa.gov/" target="_blank" rel="noopener"
                style="color:#00b4d8;font-size:0.7rem;text-decoration:none">📋 Full Advisory — NHC ↗</a>
             <a href="https://www.nhc.noaa.gov/refresh/graphics_${storm.basin === 'atl' ? 'at' : storm.basin === 'cpac' ? 'cp' : 'ep'}+shtml/500W+5day_cone_no_ens_and_wind.shtml"
@@ -7510,6 +7744,7 @@ async function refreshTropicalPanel() {
       <div style="font-size:0.68rem;color:var(--muted);margin-top:0.3rem;line-height:1.4">Invests appear when NHC assigns >0% formation probability. The TWO ovals above show monitored areas.</div>
       <div style="font-size:0.62rem;color:var(--muted);margin-top:0.4rem;text-align:right">
         <a href="https://www.nhc.noaa.gov/gtwo.php" target="_blank" style="color:#00b4d8">NHC TWO ↗</a></div>`;
+    _appendDiscussions(_tropicalPanel);
     return;
   }
 
@@ -7679,7 +7914,7 @@ async function refreshTropicalPanel() {
     <div style="font-size:0.62rem;color:var(--muted);text-align:right;margin-top:-0.2rem">
       NHC · Updated every 6h ·
       <a href="https://www.nhc.noaa.gov/" target="_blank" style="color:#00b4d8">nhc.noaa.gov ↗</a>
-    </div>`;
+    </div>`;  _appendDiscussions(_tropicalPanel);
 }
 
 function stopTropical() {
@@ -8512,6 +8747,9 @@ const WTV_INFO = {
   'lightning':     { t:'Lightning Strikes', w:'Lightning detected in the last 10 minutes.', r:'Newer strikes are brighter. If strikes are within about 10 miles of you, you are close enough to be struck.' },
   'storm-cells':   { t:'Storm Cell Vectors', w:'Arrows showing where each storm is heading and how fast.', r:'Follow the arrow to see if a storm is coming your way and roughly when.' },
   'fronts':        { t:'Fronts, Highs & Lows', w:'Today\'s fronts and high/low pressure centers from Weather Prediction Center forecasters. Blue = cold front, red = warm, red/blue = stationary, purple = occluded, brown dashes = trough.', r:'Weather changes along fronts: storms often fire along cold fronts, and steady rain falls ahead of warm fronts. H means fair weather, L means a storm system.' },
+  'sst-anom':      { t:'Ocean Temperature vs Normal', w:'How far today\'s sea-surface temperature is above or below the normal for this date, from NASA\'s daily 1-km satellite analysis (JPL MUR). Red and orange are warmer than normal; blue and purple are colder.', r:'Warmer-than-normal water gives hurricanes more fuel, adds moisture for heavier rain and stresses coral reefs. The map runs about 2 days behind.' },
+  'lakes-anom':    { t:'Great Lakes vs Normal', w:'Each Great Lake\'s average surface temperature from NOAA GLERL satellite analysis, compared with that lake\'s 1995–present average for the same date.', r:'Warmer lakes feed heavier lake-effect snow and delay ice; colder lakes freeze sooner.' },
+  'sea-level':     { t:'Sea Level Rise', w:'Dots: how fast the sea has risen at long-running NOAA tide gauges. Shading: the land NOAA\'s Office for Coastal Management shows under water at high tide if the sea rose 1 to 10 feet (use − and + in the legend).', r:'NOAA projects about 1 foot of rise along U.S. coasts by 2050. The flood map is a screening tool, not a forecast for any one property.' },
   'enso':          { t:'El Niño / La Niña', w:'NOAA\'s current El Niño / La Niña status and the typical winter pattern it brings to the U.S.', r:'These are typical tendencies for December–February, not a forecast for any one day.' },
   'jet':           { t:'Jet Stream', w:'The fast river of air about 34,000 ft up (250 mb), from the GFS model, drawn along its fastest core with arrows showing which way it flows.', r:'Storms form and track along the jet. Where it dips south, cold air follows; where it bulges north, it\'s warm underneath. El Niño and La Niña shift where it sits each winter.' },
   'ptype':         { t:'Rain / Snow / Ice Radar', w:'Live radar colored by what is falling: rain, snow, sleet, freezing rain or a mix.', r:'Pink means ice — sleet or freezing rain — the most dangerous for driving. Darker colors are heavier.' },
@@ -9406,7 +9644,7 @@ const MODELS = {
   },
   rrfs: {
     label: 'RRFS — Simulated Reflectivity (0–18h)',
-    note:  "Rapid Refresh Forecast System · 3 km · NOAA's next-generation storm-scale model, replacing NAM and HREF. Running as NOAA's pre-operational parallel feed until its scheduled Nov 3, 2026 launch; the same data source continues after launch. Hourly steps out to 18h.",
+    note:  "Rapid Refresh Forecast System · 3 km · NOAA's next-generation storm-scale model, replacing NAM and HREF. Operational since Nov 3, 2026, when NOAA retired the NAM, SREF, HREF and HiresW. Hourly steps out to 18h.",
     kind:  'sidecar', model: 'rrfs', maxNativeZoom: 8,
   },
   gfs: {
@@ -9691,6 +9929,11 @@ const TROPICAL_ITEMS=[
   {id:'surge-risk',   ico:'🏝', name:'Storm Surge Risk',       sub:'NHC · worst case for a Category 1–5 hurricane · any time', def:false},
   {id:'buoys',        ico:'🛟', name:'Buoys',                  sub:'NDBC · wind, waves & water temperature · oceans & Great Lakes', def:false},
   {id:'tide-gauges',  ico:'🌊', name:'Tides & Water Levels',   sub:'NOAA · level now, coastal flooding & coming tides', def:false},
+];
+const CLIMATE_ITEMS=[
+  {id:'sst-anom',   ico:'🌡', name:'Ocean Temperature vs Normal', sub:'NASA · how much warmer or colder the sea is today · daily', def:false},
+  {id:'lakes-anom', ico:'🌊', name:'Great Lakes vs Normal',       sub:'NOAA GLERL · each lake today vs its 30-year average',    def:false},
+  {id:'sea-level',  ico:'📈', name:'Sea Level Rise',              sub:'NOAA · rise measured at tide gauges · what 1–10 ft would flood', def:false},
 ];
 const FIRE_ITEMS=[
   {id:'hms-smoke',        ico:'💨',name:'Smoke Plumes',         sub:'NOAA HMS · light / medium / heavy density',   def:false},
@@ -10216,7 +10459,7 @@ function applySeasonal(id, on) {
   return false;
 }
 
-const OVERLAY_ITEMS=SEASONAL_ITEMS.concat(ALERT_ITEMS).concat(MESO_ITEMS).concat(HODO_ITEMS).concat(CHASER_ITEMS).concat(EXTENDED_ITEMS).concat(CC_ITEMS).concat(CAM_ITEMS).concat(FIRE_ITEMS).concat(SURFACE_ITEMS).concat(SKY_ITEMS).concat(PRECIP_ITEMS).concat(TROPICAL_ITEMS);
+const OVERLAY_ITEMS=SEASONAL_ITEMS.concat(ALERT_ITEMS).concat(MESO_ITEMS).concat(HODO_ITEMS).concat(CHASER_ITEMS).concat(EXTENDED_ITEMS).concat(CC_ITEMS).concat(CAM_ITEMS).concat(FIRE_ITEMS).concat(SURFACE_ITEMS).concat(SKY_ITEMS).concat(PRECIP_ITEMS).concat(TROPICAL_ITEMS).concat(CLIMATE_ITEMS);
 
 let overlayState={};
 function lpDefaults(){ activePaint='reflectivity'; OVERLAY_ITEMS.forEach(o=>overlayState[o.id]=o.def); }
@@ -10272,6 +10515,9 @@ function applyOverlay(id,on){
     case 'buoys':          if (on) startBuoys(); else stopBuoys(); break;
     case 'aurora':         if (on) startAurora(); else stopAurora(); break;
     case 'sky-cams':       skyCamsWant('toggle', on); break;
+    case 'sst-anom':       if (on) startSstAnom(); else stopSstAnom(); break;
+    case 'lakes-anom':     if (on) startLakesAnom(); else stopLakesAnom(); break;
+    case 'sea-level':      if (on) startSeaLevel(); else stopSeaLevel(); break;
     case 'tide-gauges':    if (on) startTideGauges(); else stopTideGauges(); break;
     case 'nhc-tropical':   if (on) startTropical(); else stopTropical(); break;
     case 'hms-smoke':      if (on) startHMSSmoke(); else clearHMSSmoke(); break;
@@ -10328,6 +10574,7 @@ function renderPanel(){
   document.getElementById('lp-sky').innerHTML=SKY_ITEMS.map(toggleRowHTML).join('');
   document.getElementById('lp-precip').innerHTML=PRECIP_ITEMS.map(toggleRowHTML).join('');
   document.getElementById('lp-tropical').innerHTML=TROPICAL_ITEMS.map(toggleRowHTML).join('');
+  { const c=document.getElementById('lp-climate'); if (c) c.innerHTML=CLIMATE_ITEMS.map(toggleRowHTML).join(''); }
   renderSeasonal();
   renderOnNow();
   // Site picker is needed if Velocity/SRV/Echo Tops is the active paint,

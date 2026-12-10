@@ -3073,6 +3073,8 @@ require('./records')(app, { rGet, rSet });
 // 1"+ snow on Christmas, nudged by the CPC outlook, then the GFS forecast. Refreshed
 // by the server every 3 hours and kept in Redis. GET /api/whitexmas
 require('./whitexmas')(app, { rGet, rSet });
+require('./nhc-discussions')(app);
+require('./climate')(app);
 
 // Channel Check (channel-health.js): YouTube never pushes "channel deleted", so once a
 // day every carried channel is looked up (channels.list, ~10 units). Gone twice, 20h+
