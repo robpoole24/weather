@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-10T08:00:00Z build.1796889600 -->
+<!-- WeatherTV Radar — updated 2026-12-10T08:20:00Z build.1796890800 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -6383,19 +6383,99 @@ const _climDate = (iso) => { try { return new Date(iso + 'T12:00:00Z').toLocaleD
 
 // Ocean temperature vs normal — NASA GIBS, JPL MUR SST anomaly (daily, ~1 km, ±3 °C scale)
 let _sstAnomLayer = null;
+// Exact reading under the cursor: GIBS tiles use NASA's color table (0.1 °C steps), so the
+// pixel color tells us the value. Tiles are re-read from the browser cache at zoom ≤ 7.
+const SST_ANOM_URL = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png';
+const SST_ANOM_CMAP = ('6b00db:L 7400d6:-2.95 7f00d3:-2.85 8900cf:-2.75 9600ca:-2.65 9109cc:-2.55 7f1ad1:-2.45 6031dc:-2.35 414be6:-2.25 2264f1:-2.15 087cfb:-2.05 0094ff:-1.95 00aeff:-1.85 00caff:-1.75 00e3ff:-1.65 03f8fa:-1.55 18fce5:-1.45 2fffce:-1.35 47ffb6:-1.25 60ff9e:-1.15 76ff8c:-1.05 88ff84:-0.95 97ff8b:-0.85 a4ff91:-0.75 b1ff98:-0.65 bdfe9e:-0.55 bff4a3:-0.45 bfe8a9:-0.35 bfdbb0:-0.25 bfd0b6:-0.15 c2cab8:-0.05 cacab7:0.05 d5d5ac:0.15 e2e2a2:0.25 eded98:0.35 f9f88d:0.45 fff679:0.55 ffea5e:0.65 ffde43:0.75 ffd025:0.85 ffc209:0.95 ffb601:1.05 ffaa00:1.15 ff9d00:1.25 ff9100:1.35 ff8200:1.45 ff7100:1.55 ff5900:1.65 ff3d00:1.75 ff2100:1.85 fe0900:1.95 f90113:2.05 f3002d:2.15 ec004a:2.25 e60067:2.35 de007d:2.45 d30085:2.55 bf0068:2.65 ab0048:2.75 9a002c:2.85 88000f:2.95 800000:H')
+  .split(' ').map(s => { const [h, v] = s.split(':'); return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), v, hex: '#' + h }; });
+const _sstTiles = new Map();          // "z/x/y" → ImageData | 'loading' | 'err'
+let _sstTip = null, _sstTipTimer = null, _sstRaf = 0, _sstLastLL = null;
+function _sstTile(z, x, y) {
+  const k = z + '/' + x + '/' + y, have = _sstTiles.get(k);
+  if (have) return have;
+  _sstTiles.set(k, 'loading');
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0); _sstTiles.set(k, g.getImageData(0, 0, 256, 256)); }
+    catch (_) { _sstTiles.set(k, 'err'); }
+    if (_sstTiles.size > 80) _sstTiles.delete(_sstTiles.keys().next().value);
+    if (_sstLastLL) _sstShow(_sstLastLL);
+  };
+  img.onerror = () => _sstTiles.set(k, 'err');
+  img.src = SST_ANOM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  return 'loading';
+}
+function _sstValueAt(ll) {
+  const z = Math.max(0, Math.min(7, Math.round(map.getZoom())));
+  const p = map.project(ll, z), n = 1 << z;
+  const tx = Math.floor(p.x / 256), ty = Math.floor(p.y / 256);
+  if (ty < 0 || ty >= n) return { none: true };
+  const t = _sstTile(z, ((tx % n) + n) % n, ty);
+  if (t === 'loading') return { loading: true };
+  if (t === 'err') return { none: true };
+  const px = Math.floor(p.x - tx * 256), py = Math.floor(p.y - ty * 256), i = (py * 256 + px) * 4, d = t.data;
+  if (d[i + 3] < 128) return { none: true };                  // land, ice or no data
+  let best = null, bd = 1e9;
+  for (const c of SST_ANOM_CMAP) { const e = (c.r - d[i]) ** 2 + (c.g - d[i + 1]) ** 2 + (c.b - d[i + 2]) ** 2; if (e < bd) { bd = e; best = c; } }
+  return bd > 1200 ? { none: true } : best;                   // far from every color = coastline blend
+}
+function _sstShow(ll, pt) {
+  if (!_sstAnomLayer || !_sstTip) return;
+  _sstLastLL = ll;
+  const r = _sstValueAt(ll);
+  if (r.none) { _sstTip.style.display = 'none'; return; }
+  _sstTip.style.display = 'block';
+  if (r.loading) { _sstTip.innerHTML = '<span style="color:var(--muted)">Reading…</span>'; _sstPlace(pt); return; }
+  let main, sub;
+  if (r.v === 'L' || r.v === 'H') {
+    const warm = r.v === 'H';
+    main = `<b style="color:${r.hex === '#800000' ? '#f87171' : '#c4b5fd'}">${warm ? '5.4°F or more warmer' : '5.4°F or more colder'}</b>`;
+    sub = `${warm ? '+' : '−'}3 °C or more vs normal`;
+  } else {
+    const c = parseFloat(r.v), f = Math.round(c * 1.8 * 10) / 10;
+    const word = Math.abs(c) < 0.1 ? 'About normal' : (c > 0 ? 'warmer' : 'colder') + ' than normal';
+    main = Math.abs(c) < 0.1 ? '<b>About normal</b>' : `<b style="color:${r.hex}">${f > 0 ? '+' : '−'}${Math.abs(f).toFixed(1)}°F</b> ${word}`;
+    sub = `${c > 0 ? '+' : c < 0 ? '−' : '±'}${Math.abs(c).toFixed(2)} °C vs the normal for this date`;
+  }
+  _sstTip.innerHTML = `<div style="font-size:0.8rem;color:#e8f4fd">${main}</div><div style="font-size:0.62rem;color:var(--muted)">${sub}</div>`;
+  _sstPlace(pt);
+}
+function _sstPlace(pt) {                                        // above the legend; flips left/up near the edges
+  if (!pt || !_sstTip) return;
+  const w = _sstTip.offsetWidth, h = _sstTip.offsetHeight;
+  _sstTip.style.left = (pt.x + 16 + w > innerWidth ? pt.x - 12 - w : pt.x + 16) + 'px';
+  _sstTip.style.top = (pt.y + 16 + h > innerHeight ? pt.y - 12 - h : pt.y + 16) + 'px';
+}
+function _sstMove(e) {
+  _sstLastLL = e.latlng; const pt = e.containerPoint;
+  const oe = e.originalEvent; const sp = oe ? { x: oe.clientX, y: oe.clientY } : pt;
+  cancelAnimationFrame(_sstRaf); _sstRaf = requestAnimationFrame(() => _sstShow(e.latlng, sp));
+}
+function _sstClick(e) {                                         // touch / TV cursor: show for a few seconds
+  const oe = e.originalEvent; _sstShow(e.latlng, oe ? { x: oe.clientX, y: oe.clientY } : e.containerPoint);
+  clearTimeout(_sstTipTimer); _sstTipTimer = setTimeout(() => { if (_sstTip) _sstTip.style.display = 'none'; }, 5000);
+}
+function _sstOut() { if (_sstTip) _sstTip.style.display = 'none'; _sstLastLL = null; }
 function startSstAnom() {
   if (_sstAnomLayer) return;
   _sstAnomLayer = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png', {
-    maxNativeZoom: 7, maxZoom: 18, opacity: 0.72, zIndex: 240, crossOrigin: false,
+    maxNativeZoom: 7, maxZoom: 18, opacity: 0.72, zIndex: 240, crossOrigin: 'anonymous',
     attribution: 'Ocean temperature vs normal: <a href="https://podaac.jpl.nasa.gov/MEaSUREs-MUR" target="_blank" rel="noopener">NASA JPL MUR</a> via NASA GIBS',
   }).addTo(map);
+  if (!_sstTip) {
+    _sstTip = document.createElement('div'); _sstTip.id = 'sst-anom-tip';
+    _sstTip.style.cssText = 'position:fixed;z-index:5000;pointer-events:none;display:none;background:rgba(10,14,20,0.92);border:1px solid rgba(0,180,216,0.45);border-radius:6px;padding:3px 8px;white-space:nowrap;font-family:Barlow,sans-serif';
+    document.body.appendChild(_sstTip);
+  }
+  map.on('mousemove', _sstMove); map.on('click', _sstClick); map.on('mouseout', _sstOut);
   const el = _seasonLegendBox('sst-anom');
   if (el) el.innerHTML = _legTitle('🌡 Ocean temperature vs normal')
     + '<div style="height:10px;border-radius:3px;margin:4px 0 2px;background:linear-gradient(90deg,#6500ce,#9109cc,#087cfb,#03f8fa,#88ff84,#bff4a3,#cacab7,#fff679,#ffb601,#ff7100,#f90113,#d30085,#780000)"></div>'
     + '<div style="display:flex;justify-content:space-between;font-size:0.6rem;color:#c8ddf0"><span>5°F colder</span><span>normal</span><span>5°F warmer</span></div>'
-    + _legNote('How far today\'s sea-surface temperature is from the normal for this date. Warm water fuels hurricanes, heavier rain and coral bleaching. Updated daily; about 2 days behind.');
+    + _legNote('Point at the water (or tap it) for the exact number. How far today\'s sea-surface temperature is from the normal for this date. Warm water fuels hurricanes, heavier rain and coral bleaching. Updated daily; about 2 days behind.');
 }
-function stopSstAnom() { if (_sstAnomLayer) { map.removeLayer(_sstAnomLayer); _sstAnomLayer = null; } document.getElementById('sl-sst-anom')?.remove(); _seasonLegendVisibility(); }
+function stopSstAnom() { map.off('mousemove', _sstMove); map.off('click', _sstClick); map.off('mouseout', _sstOut); _sstOut(); if (_sstAnomLayer) { map.removeLayer(_sstAnomLayer); _sstAnomLayer = null; } document.getElementById('sl-sst-anom')?.remove(); _seasonLegendVisibility(); }
 
 // Great Lakes vs normal — NOAA GLERL GLSEA lake-average temperature vs 1995–last-year average
 let _lakesLayer = null, _lakesSmall = null;
