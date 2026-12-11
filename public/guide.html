@@ -1,4 +1,4 @@
-<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-11-27T18:00:00Z build.1795888000 -->
+<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-11T04:10:00Z build.1796962200 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -841,7 +841,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     } catch (e) {}
     if (!loaded.muted) setTimeout(() => { ytCmd('unMute'); ytCmd('setVolume', [90]); }, 400);
   });
-  let lastEnd = 0, errRun = 0;
+  let lastEnd = 0, errRun = 0, errRetry = { key: null, n: 0, at: 0 };
   // YouTube's embedded player sometimes freezes a second or two before the end and never says
   // "ended". If a video sits in its last 3 seconds without moving for 5 seconds (and you haven't
   // paused it), treat it as ended and go on to the next one.
@@ -867,13 +867,32 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
       if (typeof d.info.playerState === 'number') ytPos.state = d.info.playerState;
     }
     if (ended && Date.now() - lastEnd > 3000) { lastEnd = Date.now(); errRun = 0; onEnded(); }
-    // A video YouTube won't play (removed, private, blocked here, not allowed off YouTube):
-    // say so and move on to the next one, the same as when a video ends
+    // YouTube player errors. 100 = removed/private, 101/150 = not allowed off YouTube, 2 = bad id:
+    // the video really won't play, so say so and move on. Anything else (5 = player/stream hiccup),
+    // or ANY error after the video was already playing, is usually a dropped connection to YouTube's
+    // video servers, not a dead video: reload it where it stopped (twice at most) before skipping.
     if (d.event === 'onError' && mode === 'watch' && Date.now() - lastEnd > 1500) {
-      lastEnd = Date.now();
       const cur = current();
-      if (!cur || ++errRun > Math.max(3, (cur.ch.cells || []).length)) return;   // a whole row that won't play: stop trying
-      toast('Video unavailable · skipping');
+      if (!cur || !cur.c) return;
+      const code = Number(d.info), vid = cur.c.v;
+      const played = ytPos.key === loaded.key && ytPos.t > 2;
+      const dead = (code === 100 || code === 101 || code === 150 || code === 2) && !played;
+      console.warn('[guide] YouTube error', code, 'on', vid || cur.c.ch || '', 'at', Math.round(ytPos.t) + 's', dead ? '→ skip' : '→ retry');
+      if (!dead && vid) {
+        if (errRetry.key !== loaded.key || Date.now() - errRetry.at > 10 * 60 * 1000) errRetry = { key: loaded.key, n: 0, at: Date.now() };
+        if (errRetry.n < 2) {
+          errRetry.n++; lastEnd = Date.now();
+          const at = Math.max(0, Math.floor(ytPos.t) - 2);
+          toast('Connection hiccup · resuming');
+          setTimeout(() => { ytCmd('loadVideoById', [{ videoId: vid, startSeconds: at }]); }, 1500);
+          return;
+        }
+      } else if (!dead && !vid) {
+        return;                                                // a live channel: the live player recovers on its own
+      }
+      lastEnd = Date.now();
+      if (++errRun > Math.max(3, (cur.ch.cells || []).length)) return;   // a whole row that won't play: stop trying
+      toast(dead ? 'Video unavailable · skipping' : 'Video won\'t load right now · skipping');
       setTimeout(() => onEnded(true), 1200);
     }
   });
