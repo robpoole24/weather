@@ -1,9 +1,11 @@
-// WeatherTV — climate layers data — updated 2026-12-10T08:00:00Z build.1796889600
+// WeatherTV — climate layers data — updated 2026-12-11T01:10:00Z build.1796951400
 //
 //   GET /api/great-lakes-temps   Each Great Lake's average surface temperature today vs the
 //                                1995–(last year) average for this date. NOAA GLERL GLSEA
 //                                daily statistics (avgtemps-<lake>_1995-<year>_F.csv: day-of-year,
 //                                "Average (1995-YYYY)", this year). Cached 6 h.
+//   GET /api/sst-anom-point?lat&lon  Exact ocean-temperature departure at one point (NOAA OISST via NCEI
+//                                ERDDAP) — for spots past the ±5.4°F ends of the NASA map's color scale.
 //   GET /api/sea-level-trends    How fast the sea has risen at each long-running NOAA tide gauge
 //                                (CO-OPS sealvltrends, inches per decade). Cached 7 days.
 //
@@ -106,6 +108,29 @@ module.exports = function climate(app) {
       res.set('Cache-Control', 'public, max-age=86400');
       res.json(slr);
     } catch (e) { res.status(502).json({ error: 'Sea level trends unavailable right now' }); }
+  });
+  // ── Exact ocean-temperature departure for one point (used where the NASA map's colors max out) ──
+  // NOAA NCEI ERDDAP, OISST v2.1 preliminary (daily, 1/4°): anom (°C vs 1991–2020) and sst (°C).
+  // The newest day can still be empty, so ask for the last 3 days and take the newest real value.
+  const sstPts = new Map();
+  app.get('/api/sst-anom-point', async (req, res) => {
+    const lat = Math.round(parseFloat(req.query.lat) * 4) / 4, lon = Math.round(parseFloat(req.query.lon) * 4) / 4;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 89.875) return res.status(400).json({ error: 'lat and lon required' });
+    const lon360 = ((lon % 360) + 360) % 360, key = lat + ',' + lon360, hit = sstPts.get(key);
+    if (hit && Date.now() - hit.at < 6 * 3600e3) return res.json(hit.d);
+    try {
+      const sel = `[last-2:1:last][(0.0)][(${lat})][(${lon360})]`;   // index form: (last-2) in parens would mean 2 seconds
+      const url = 'https://www.ncei.noaa.gov/erddap/griddap/ncdc_oisst_v2_avhrr_prelim_by_time_zlev_lat_lon.json?'
+        + encodeURIComponent('anom' + sel + ',sst' + sel).replace(/%2C/g, ',');
+      const j = JSON.parse(await get(url, 15000));
+      const c = j.table.columnNames, rows = j.table.rows.filter(r => r[c.indexOf('anom')] != null).sort((a, b) => a[0] < b[0] ? 1 : -1);
+      const r = rows[0];
+      const d = r ? { anomC: Math.round(r[c.indexOf('anom')] * 100) / 100, sstC: Math.round(r[c.indexOf('sst')] * 100) / 100, date: String(r[0]).slice(0, 10), source: 'NOAA OISST (25 km)' } : { none: true };
+      if (sstPts.size > 5000) sstPts.delete(sstPts.keys().next().value);
+      sstPts.set(key, { at: Date.now(), d });
+      res.set('Cache-Control', 'public, max-age=3600');
+      res.json(d);
+    } catch (e) { res.status(502).json({ error: 'Point reading unavailable right now' }); }
   });
 };
 module.exports.parseLake = parseLake;
