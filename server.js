@@ -3075,6 +3075,7 @@ require('./records')(app, { rGet, rSet });
 require('./whitexmas')(app, { rGet, rSet });
 require('./nhc-discussions')(app);
 require('./climate')(app);
+require('./ocean')(app);          // ocean temperature point readings + 🚨 Ocean Extremes (NOAA OISST)
 
 // Channel Check (channel-health.js): YouTube never pushes "channel deleted", so once a
 // day every carried channel is looked up (channels.list, ~10 units). Gone twice, 20h+

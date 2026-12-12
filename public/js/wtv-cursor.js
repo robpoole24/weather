@@ -1,4 +1,4 @@
-// WeatherTV — free cursor for the Xbox app — updated 2026-11-28T04:40:00Z build.1795927000
+// WeatherTV — free cursor for the Xbox app — updated 2026-12-12T21:30:00Z build.1797111000
 //
 // A mouse-style cursor that goes anywhere on the screen, so a controller can
 // do what a mouse does: point at any button, click the radar, open menus.
@@ -189,7 +189,8 @@
     if (!Object.keys(glide.dirs).length || !C.on) { glide.raf = 0; glide.last = 0; hover(); return; }
     if (any) {
       const held = (now - glide.start) / 1000;
-      const speed = Math.min(1000, 260 + held * 520);                  // px per second
+      const W = Math.max(640, innerWidth);                              // speeds scale with the screen
+      const speed = Math.min(W * 0.42, W * 0.12 + held * W * 0.2);      // px per second: starts slow, tops out at ~2.4 s across
       const len = Math.hypot(vx, vy) || 1;
       shift(vx / len * speed * dt, vy / len * speed * dt);
       if (now - glide.hoverAt > 70) { glide.hoverAt = now; hover(); }
@@ -223,8 +224,9 @@
     const ax = gp.axes[0], ay = gp.axes[1], mag = Math.hypot(ax, ay);
     if (mag > 0.2) {
       padAt = now;
-      const k = (Math.min(1, (mag - 0.2) / 0.8)) ** 2;
-      shift(ax / mag * k * 1100 * dt, ay / mag * k * 1100 * dt);
+      // A gentle push creeps for precise aiming; all the way crosses the screen in ~2.2 s
+      const k = (Math.min(1, (mag - 0.2) / 0.8)) ** 2.6, top = Math.max(640, innerWidth) * 0.45;
+      shift(ax / mag * k * top * dt, ay / mag * k * top * dt);
       if (now - padHoverAt > 70) { padHoverAt = now; hover(); }
     }
     padRaf = requestAnimationFrame(padPoll);

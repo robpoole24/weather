@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-11T01:10:00Z build.1796951400 -->
+<!-- WeatherTV Radar — updated 2026-12-12T21:30:00Z build.1797111000 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -6598,6 +6598,83 @@ function stopSeaLevel() {
   document.getElementById('sl-sea-level')?.remove(); _seasonLegendVisibility();
 }
 
+// 🚨 Ocean Extremes — today's standout ocean temperatures as a report. "Show on map" flies there
+// and turns on Ocean Temperature vs Normal. Data: /api/ocean-extremes (NOAA OISST, server-cached).
+let _extLayer = null, _extPanel = null, _extData = null;
+const _f1 = (c) => Math.round((c * 1.8 + 32) * 10) / 10;           // °C → °F
+const _df1 = (c) => Math.round(c * 1.8 * 10) / 10;                 // °C difference → °F difference
+const _km2ToMi2 = (k) => k / 2.58999;
+function _bigArea(k) {                                              // "18,500 sq mi"
+  const m = _km2ToMi2(k);
+  if (m >= 1e6) return (Math.round(m / 1e5) / 10) + ' million sq mi';
+  return (m >= 1000 ? Math.round(m / 100) * 100 : Math.round(m)).toLocaleString() + ' sq mi';
+}
+function extGo(lat, lon) {
+  if (!overlayState['sst-anom']) toggleOverlayFromToolbar('sst-anom');
+  map.flyTo([lat, lon], Math.max(map.getZoom(), 5), { duration: 1.6 });
+}
+function _extRow(c, kind) {
+  const warm = c.anomC >= 0, col = kind === 'hottest' ? '#fb923c' : warm ? '#f87171' : '#7dd3fc';
+  const main = kind === 'hottest'
+    ? `<b style="color:${col}">${_f1(c.sstC)}°F</b> water <span style="color:var(--muted)">(${c.sstC.toFixed(1)}°C)</span>`
+    : `<b style="color:${col}">${warm ? '+' : '−'}${Math.abs(_df1(c.anomC)).toFixed(1)}°F</b> ${warm ? 'warmer' : 'colder'} than normal`;
+  const sub = kind === 'hottest'
+    ? `${c.anomC >= 0 ? '+' : '−'}${Math.abs(_df1(c.anomC)).toFixed(1)}°F vs normal`
+    : `water ${_f1(c.sstC)}°F (${c.sstC.toFixed(1)}°C)`;
+  return `<div style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0;border-bottom:1px solid rgba(255,255,255,0.06)">`
+    + `<div style="flex:1;min-width:0"><div style="font-weight:700;color:#e8f4fd;font-size:0.76rem">${c.place}</div>`
+    + `<div style="font-size:0.72rem;color:#c8ddf0">${main}</div><div style="font-size:0.62rem;color:var(--muted)">${sub}</div></div>`
+    + `<button type="button" onclick="extGo(${c.lat},${c.lon})" style="flex:none;background:rgba(0,180,216,0.12);border:1px solid rgba(0,180,216,0.45);color:#e8f4fd;border-radius:5px;padding:0.25rem 0.5rem;font:700 0.66rem 'Barlow Condensed',sans-serif;letter-spacing:0.04em;cursor:pointer">SHOW ON MAP ›</button></div>`;
+}
+function _extSection(title, note, list, kind) {
+  if (!list || !list.length) return '';
+  return `<div style="margin-top:0.6rem"><div style="font-family:'Barlow Condensed',sans-serif;font-size:0.7rem;font-weight:700;color:#00b4d8;letter-spacing:0.06em;text-transform:uppercase">${title}</div>`
+    + (note ? `<div style="font-size:0.62rem;color:var(--muted);margin:0.1rem 0 0.15rem">${note}</div>` : '')
+    + list.map((c) => _extRow(c, kind)).join('') + '</div>';
+}
+async function startOceanExtremes() {
+  if (_extLayer) return;
+  _extLayer = L.layerGroup().addTo(map);
+  if (!_extPanel) {
+    _extPanel = document.createElement('div'); _extPanel.id = 'ocean-extremes-panel';
+    _extPanel.style.cssText = 'position:absolute;top:52px;right:8px;z-index:1200;background:rgba(10,14,20,0.97);border:1px solid rgba(248,113,113,0.4);box-shadow:0 6px 24px rgba(0,0,0,0.5);border-radius:8px;padding:0.65rem 0.85rem;width:300px;max-width:calc(100% - 16px);max-height:calc(100% - 70px);overflow-y:auto;font-size:0.75rem;font-family:Barlow,sans-serif';
+    document.getElementById('map').appendChild(_extPanel);
+  }
+  _extPanel.style.display = 'block';
+  _extPanel.innerHTML = '<div style="color:var(--muted)">Loading today\'s ocean extremes…</div>';
+  let d = _extData;
+  try { if (!d) d = _extData = await fetch('/api/ocean-extremes').then((r) => r.ok ? r.json() : Promise.reject()); } catch (_) {}
+  if (!_extLayer) return;
+  if (!d) { _extPanel.innerHTML = '<div style="color:var(--muted)">Ocean extremes are unavailable right now. Try again in a few minutes.</div>'; return; }
+  const h = d.hot90 || {}, wk = h.km2WeekAgo || 0, chg = wk ? Math.round((h.km2 - wk) / wk * 100) : null;
+  const trend = chg == null ? '' : chg === 0 ? ' · about the same as a week ago' : ` · ${chg > 0 ? 'up' : 'down'} ${Math.abs(chg)}% from a week ago (${_bigArea(wk)})`;
+  const close = `<button type="button" onclick="toggleOverlayFromToolbar('ocean-extremes')" aria-label="Close" style="background:none;border:0;color:var(--muted);font-size:1rem;cursor:pointer;padding:0 0 0 0.4rem">✕</button>`;
+  _extPanel.innerHTML =
+    `<div style="display:flex;align-items:flex-start"><div style="flex:1"><div style="font-family:'Barlow Condensed',sans-serif;font-size:0.82rem;font-weight:700;color:#f87171;letter-spacing:0.06em;text-transform:uppercase">🚨 Ocean Extremes</div>`
+    + `<div style="font-size:0.62rem;color:var(--muted)">${_climDate(d.date)} · NOAA daily ocean temperatures</div></div>${close}</div>`
+    + `<div style="margin-top:0.5rem;padding:0.45rem 0.55rem;background:rgba(251,146,60,0.08);border:1px solid rgba(251,146,60,0.3);border-radius:6px">`
+    + `<div style="font-size:0.66rem;color:#fdba74;text-transform:uppercase;letter-spacing:0.05em;font-family:'Barlow Condensed',sans-serif;font-weight:700">Ocean at 90°F (32°C) or hotter</div>`
+    + `<div style="font-size:0.85rem;color:#e8f4fd;font-weight:700">${h.km2 ? _bigArea(h.km2) : 'None today'}</div>`
+    + `<div style="font-size:0.64rem;color:#c8ddf0">${h.km2 ? (h.indoPacificKm2 >= h.km2 * 0.95 ? 'All in the Indo-Pacific' : _bigArea(h.indoPacificKm2) + ' in the Indo-Pacific') : ''}${trend}</div></div>`
+    + _extSection('Most unusually warm', 'Biggest gaps above the normal for this date', d.warm, 'warm')
+    + _extSection('Hottest water', 'Highest water temperatures', d.hottest, 'hottest')
+    + _extSection('Most unusually cold', 'Biggest gaps below normal', d.cold, 'cold')
+    + `<div style="font-size:0.6rem;color:var(--muted);margin-top:0.55rem;line-height:1.4">Normal = NOAA's ${d.normal || '1991–2020 average for this date'}. Sampled on a ${d.sample || '1° grid'}; readings are 25-km averages, so a single spot can be warmer. Source: ${d.source || 'NOAA OISST'}. Updated daily.</div>`;
+  // Markers for every spot in the report
+  const mk = (c, col, label) => L.circleMarker([c.lat, c.lon], { radius: 7, color: '#0a0e14', weight: 1.5, fillColor: col, fillOpacity: 0.95 })
+    .bindPopup(`<div class="alert-popup"><div class="ev" style="color:${col}">${c.place}</div><div style="font-size:0.78rem;color:#e8f4fd;margin-top:4px">${label}</div>`
+      + `<div style="font-size:0.74rem;color:#c8ddf0;margin-top:2px">Water ${_f1(c.sstC)}°F (${c.sstC.toFixed(1)}°C) · ${c.anomC >= 0 ? '+' : '−'}${Math.abs(_df1(c.anomC)).toFixed(1)}°F vs normal</div>`
+      + `<div style="font-size:0.64rem;color:var(--muted);margin-top:4px">NOAA OISST, ${_climDate(d.date)}</div></div>`, { maxWidth: 260 }).addTo(_extLayer);
+  (d.warm || []).forEach((c) => mk(c, '#f87171', 'Among the most unusually warm water today'));
+  (d.hottest || []).forEach((c) => mk(c, '#fb923c', 'Among the hottest water today'));
+  (d.cold || []).forEach((c) => mk(c, '#7dd3fc', 'Among the most unusually cold water today'));
+}
+function stopOceanExtremes() {
+  if (_extLayer) { map.removeLayer(_extLayer); _extLayer = null; }
+  if (_extPanel) _extPanel.style.display = 'none';
+}
+
+
 // ── WPC Excessive Rainfall Outlook ───────────────────────────────────────────
 let _eroLayer = null;
 function startERO() {
@@ -8862,6 +8939,7 @@ const WTV_INFO = {
   'storm-cells':   { t:'Storm Cell Vectors', w:'Arrows showing where each storm is heading and how fast.', r:'Follow the arrow to see if a storm is coming your way and roughly when.' },
   'fronts':        { t:'Fronts, Highs & Lows', w:'Today\'s fronts and high/low pressure centers from Weather Prediction Center forecasters. Blue = cold front, red = warm, red/blue = stationary, purple = occluded, brown dashes = trough.', r:'Weather changes along fronts: storms often fire along cold fronts, and steady rain falls ahead of warm fronts. H means fair weather, L means a storm system.' },
   'sst-anom':      { t:'Ocean Temperature vs Normal', w:'How far today\'s sea-surface temperature is above or below the normal for this date, from NASA\'s daily 1-km satellite analysis (JPL MUR). Red and orange are warmer than normal; blue and purple are colder.', r:'Warmer-than-normal water gives hurricanes more fuel, adds moisture for heavier rain and stresses coral reefs. The map runs about 2 days behind.' },
+  'ocean-extremes':{ t:'Ocean Extremes', w:'A daily report of the standout ocean temperatures from NOAA\'s daily analysis: how much ocean is at 90°F (32°C) or hotter and how that changed in a week, the most unusually warm and cold spots compared with the 1991–2020 normal for the date, and the hottest water anywhere. SHOW ON MAP flies there and turns on Ocean Temperature vs Normal.', r:'Water that hot or that far above normal fuels stronger storms and heavier rain, and stresses coral reefs and sea life. Readings are 25-km averages, so a single spot can run warmer.' },
   'lakes-anom':    { t:'Great Lakes vs Normal', w:'Each Great Lake\'s average surface temperature from NOAA GLERL satellite analysis, compared with that lake\'s 1995–present average for the same date.', r:'Warmer lakes feed heavier lake-effect snow and delay ice; colder lakes freeze sooner.' },
   'sea-level':     { t:'Sea Level Rise', w:'Dots: how fast the sea has risen at long-running NOAA tide gauges. Shading: the land NOAA\'s Office for Coastal Management shows under water at high tide if the sea rose 1 to 10 feet (use − and + in the legend).', r:'NOAA projects about 1 foot of rise along U.S. coasts by 2050. The flood map is a screening tool, not a forecast for any one property.' },
   'enso':          { t:'El Niño / La Niña', w:'NOAA\'s current El Niño / La Niña status and the typical winter pattern it brings to the U.S.', r:'These are typical tendencies for December–February, not a forecast for any one day.' },
@@ -10046,6 +10124,7 @@ const TROPICAL_ITEMS=[
 ];
 const CLIMATE_ITEMS=[
   {id:'sst-anom',   ico:'🌡', name:'Ocean Temperature vs Normal', sub:'NASA · how much warmer or colder the sea is today · daily', def:false},
+  {id:'ocean-extremes', ico:'🚨', name:'Ocean Extremes', sub:'NOAA · today\'s most unusual and hottest water · tap one to go there', def:false},
   {id:'lakes-anom', ico:'🌊', name:'Great Lakes vs Normal',       sub:'NOAA GLERL · each lake today vs its 30-year average',    def:false},
   {id:'sea-level',  ico:'📈', name:'Sea Level Rise',              sub:'NOAA · rise measured at tide gauges · what 1–10 ft would flood', def:false},
 ];
@@ -10631,6 +10710,7 @@ function applyOverlay(id,on){
     case 'sky-cams':       skyCamsWant('toggle', on); break;
     case 'sst-anom':       if (on) startSstAnom(); else stopSstAnom(); break;
     case 'lakes-anom':     if (on) startLakesAnom(); else stopLakesAnom(); break;
+    case 'ocean-extremes': if (on) startOceanExtremes(); else stopOceanExtremes(); break;
     case 'sea-level':      if (on) startSeaLevel(); else stopSeaLevel(); break;
     case 'tide-gauges':    if (on) startTideGauges(); else stopTideGauges(); break;
     case 'nhc-tropical':   if (on) startTropical(); else stopTropical(); break;
@@ -11534,7 +11614,7 @@ document.getElementById('radar-toolbar').addEventListener('scroll', () => {
 
 <!-- TV remote navigation (Samsung Tizen etc.) — only active on TVs or with ?tv=1 -->
 <script src="/js/wtv-tv.js?v=1795927000"></script>
-<script src="/js/wtv-cursor.js?v=1795927000"></script>
+<script src="/js/wtv-cursor.js?v=1797111000"></script>
 <script>
   if (window.WTV_TV && WTV_TV.active) {
     window.WTV_TV_MAP = map;   // lets the remote pan/zoom the radar map

@@ -1,4 +1,4 @@
-<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-12T00:20:00Z build.1797042000 -->
+<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-12T21:30:00Z build.1797111000 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1238,6 +1238,26 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     tab = null;
     renderSide(true); renderBanner(); flashOsd(); layout();
   }
+  // Cursor on (Xbox app): the right stick scrolls the guide's channels, gently at a light push,
+  // about 9 channels a second all the way. Everywhere else it keeps scrolling what's under the cursor.
+  let stickAcc = 0;
+  function hookStick() {
+    const T = window.WTV_TV;
+    if (!T || !T.stick || T.__guideStick) return;
+    const orig = T.stick;
+    T.stick = (v) => {
+      if (mode === 'guide' && !navOpen && !chmOpen && !srOpen && !kpOpen) {
+        if (Math.abs(v) < 0.2) { stickAcc = 0; return; }
+        stickAcc += Math.sign(v) * ((Math.abs(v) - 0.2) / 0.8) ** 1.5 * 0.3;
+        if (Math.abs(stickAcc) >= 1) { const n = Math.trunc(stickAcc); stickAcc -= n; stepRows(n); }
+        return;
+      }
+      orig(v);
+    };
+    T.__guideStick = true;
+  }
+  addEventListener('load', () => setTimeout(hookStick, 0));
+  setTimeout(hookStick, 3000);
   function onEnded(skipping) {
     if (mode !== 'watch') return;
     const cur = current();
@@ -1451,6 +1471,16 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     do { r += dir; } while (flat[r] && !flat[r].ch);
     if (flat[r]) select(r, sel.c);
   }
+  // Several channel rows at once (the controller's triggers and right stick with the cursor on)
+  function stepRows(n) {
+    let r = sel.r, left = Math.abs(n), dir = Math.sign(n);
+    while (left > 0) { let t = r; do { t += dir; } while (flat[t] && !flat[t].ch); if (!flat[t]) break; r = t; left--; }
+    if (r !== sel.r && flat[r]) select(r, 0);
+  }
+  function rowsPerPage() {
+    const row = [...rowsEl.children].find((x) => x.offsetHeight > 20 && !/band/.test(x.className));
+    return Math.max(3, Math.floor(rowsEl.clientHeight / ((row && row.offsetHeight + 2) || 60)) - 1);
+  }
   function jumpBlock(dir) {
     let r = sel.r;
     if (dir > 0) { do { r++; } while (flat[r] && !flat[r].band); r++; }
@@ -1619,6 +1649,16 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     }
     if (srOpen) { if (srKey(e, k)) e.preventDefault(); return; }
     if (kpOpen) { if (kpKey(k)) e.preventDefault(); return; }
+    // Xbox triggers (the app sends them as keys): LT up, RT down — a page of channels in the
+    // guide, the previous/next channel while watching. Works with the cursor on, where the
+    // stick and D-pad move the cursor instead of the guide.
+    if (k === 'GamepadLeftTrigger' || k === 'GamepadRightTrigger') {
+      const d = k === 'GamepadRightTrigger' ? 1 : -1;
+      if (mode === 'guide' && !navOpen && !chmOpen) stepRows(d * rowsPerPage());
+      else if (mode === 'watch') surf(d);
+      else return;
+      e.preventDefault(); return;
+    }
     if (k === '/' && (mode === 'guide' || mode === 'watch' || mode === 'app')) { e.preventDefault(); openBarSearch(); return; }
     if (chmOpen) {
       if (k === 'f' || k === 'F' || k === 'h' || k === 'H') { e.preventDefault(); const it = flat[chmRow]; if (it && it.ch) toggleFav(it.ch); return; }
@@ -1990,6 +2030,6 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
   setInterval(loadWx, 15 * 60 * 1000);
 })();
 </script>
-<script src="/js/wtv-cursor.js?v=1795927000"></script>
+<script src="/js/wtv-cursor.js?v=1797111000"></script>
 </body>
 </html>
