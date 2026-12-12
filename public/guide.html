@@ -1,4 +1,4 @@
-<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-12T21:30:00Z build.1797111000 -->
+<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-12T21:40:00Z build.1797113000 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -245,7 +245,9 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
 #sr.bar #sr-q{display:none}
 #sr.bar .box{max-height:520px}
 #stage.full #bar{display:none}
-/* BIG VIDEO: the video fills the guide's whole screen. Works everywhere, including the Xbox app and
+/* The bar's buttons never squeeze: if the bar runs short, your town's name shortens (…) instead of overlapping */
+#bar>.k:first-of-type{flex:none}
+/* VIDEO: MAX — the video fills the guide's whole screen. Works everywhere, including the Xbox app and
    console browsers that have no browser full screen; the chip (or Back) returns. */
 #maxexit{display:none;position:absolute;right:14px;top:14px;z-index:60;background:rgba(0,0,0,0.6);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:6px;padding:6px 12px;font:700 15px/1 inherit;cursor:pointer;opacity:0;transition:opacity .3s}
 #stage.full #maxexit{display:block}
@@ -373,7 +375,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     </div>
   </div>
 
-  <button type="button" id="maxexit" title="Back to the guide layout (Back / Esc)">✕ SMALLER</button>
+  <button type="button" id="maxexit" title="Back to the guide layout (B / Back / Esc)">✕ VIDEO: NORMAL</button>
   <div id="player" class="hide"><iframe id="yt" title="Video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><div id="np" aria-live="polite"></div>
     <div id="radio" hidden aria-live="polite"><div id="rd-top"><b id="rd-head">WEATHERSTAR RADIO</b><span id="rd-clock"></span></div>
       <div id="rd-mid"><div id="rd-now">NOW PLAYING</div><div id="rd-title"></div><div id="rd-by"></div><div id="rd-wx"></div><div id="rd-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="rd-hint"></div></div></div>
@@ -389,7 +391,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
       <button type="button" class="btn green" data-app="radar">LIVE RADAR</button>
       <button type="button" class="btn ghost" data-app="forecast">FORECAST</button>
       <!-- WeatherStar (channel 4) and Weatherscan (channel 5) are channels in the guide, not buttons here -->
-      <button type="button" class="btn ghost" id="maxbtn" hidden title="Make the video fill the screen (V) · Back to return">▣ BIG VIDEO</button>
+      <button type="button" class="btn ghost" id="maxbtn" hidden title="Make the video fill the screen (V) · B / Back returns">VIDEO: MAX</button>
       <button type="button" class="btn ghost" id="fullbtn" hidden>⛶ FULL</button>
       <a class="btn ghost" id="origbtn" href="/" title="Switch back to the original Weather TV layout">ORIGINAL</a>
       <button type="button" class="chip" id="musicbtn" title="Play WeatherStar Radio behind the guide" aria-label="WeatherStar Radio music" aria-pressed="false">♪</button>
@@ -451,6 +453,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
   let wxNow = null;                                               // your temperature + place, for WeatherStar Radio's screen
 
   let G = null, flat = [], sel = { r: -1, c: 0 }, off = 0, mode = 'guide', full = false;
+  const XBOX_APP = /WeatherTVXbox/.test(navigator.userAgent);   // the Weather TV Xbox app
   let skin = LS.get('wtvGuideSkin', 'wtv');                    // Weather TV colors by default; Classic is the option
   let hidden = new Set(LS.get('wtvGuideHidden', []));
   // Nov 2026: blocks became regions with child blocks. A hidden old regional block ("reg-europe")
@@ -1130,8 +1133,10 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     document.querySelectorAll('#bar [data-app]').forEach((b) => b.classList.toggle('on', mode === 'app' && b.dataset.app === app));
     $('r-info').hidden = !(mode === 'watch' && !full && !panels.info);
     $('r-side').hidden = !(mode === 'watch' && !full && !panels.side);
-    $('fullbtn').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);   // TV / console browsers without it: no button
-    $('maxbtn').hidden = mode !== 'watch';
+    // No button where browser full screen isn't available, or in the Xbox app (always full screen;
+    // VIDEO: MAX is the one that matters there)
+    $('fullbtn').hidden = XBOX_APP || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    $('maxbtn').hidden = !XBOX_APP || mode !== 'watch';   // only the Xbox app: elsewhere YouTube's own maximize button works
   }
 
   // ── Pages that open above the bottom bar: Forecast, Live Radar, WeatherStar, About… ──
@@ -1710,8 +1715,8 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
       else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { if (full) setMax(false); else openGuide(); }
       else if (k === 'g' || k === 'G') openGuide();
       else if (k === 'Enter') { if (full) setMax(false); else openGuide(); }
-      else if (k === 'v' || k === 'V') setMax(!full);
-      else if (k === 'f' || k === 'F') { if (document.fullscreenEnabled || document.webkitFullscreenEnabled) toggleFull(); else setMax(!full); }
+      else if ((k === 'v' || k === 'V') && XBOX_APP) setMax(!full);
+      else if (k === 'f' || k === 'F') { if (XBOX_APP) setMax(!full); else toggleFull(); }
       else if (k === 'h' || k === 'H') { const cur = current(); if (cur) toggleFav(cur.ch); }
       else if (k === 'i' || k === 'I') setPanel('info', !panels.info);
       else if (k === 'm' || k === 'M') setPanel('side', !panels.side);
@@ -1892,18 +1897,18 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
   document.addEventListener('webkitfullscreenchange', () => { fullLabel(); setTimeout(fit, 60); });
   fullLabel();
   $('fullbtn').onclick = toggleFull;
-  // BIG VIDEO: the guide's own "maximize" (no browser full screen needed, so it works in the Xbox
-  // app too). The bar and panels hide; Back / Esc / ✕ SMALLER bring them back.
+  // VIDEO: MAX — the guide's own "maximize" (no browser full screen needed, so it works in the Xbox
+  // app too). The bar and panels hide; B / Back / Esc / ✕ VIDEO: NORMAL bring them back.
   let maxHintT = null;
   function setMax(on) {
-    if (on && mode !== 'watch') return;
+    if (on && (mode !== 'watch' || !XBOX_APP)) return;
     full = !!on;
     stage.classList.toggle('full', full);
     layout(); updateBar();
     if (full) {
       stage.classList.add('showexit'); clearTimeout(maxHintT);
       maxHintT = setTimeout(() => stage.classList.remove('showexit'), 3500);
-      toast('Back or Esc returns to the guide layout');
+      toast('Press B to return to the guide');
       flashOsd();
     } else {
       stage.classList.remove('showexit');
