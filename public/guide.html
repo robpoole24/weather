@@ -1,4 +1,4 @@
-<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-11T04:10:00Z build.1796962200 -->
+<!-- WeatherTV Channel Guide (2.0 prototype) — updated 2026-12-12T00:20:00Z build.1797042000 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -245,6 +245,12 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
 #sr.bar #sr-q{display:none}
 #sr.bar .box{max-height:520px}
 #stage.full #bar{display:none}
+/* BIG VIDEO: the video fills the guide's whole screen. Works everywhere, including the Xbox app and
+   console browsers that have no browser full screen; the chip (or Back) returns. */
+#maxexit{display:none;position:absolute;right:14px;top:14px;z-index:60;background:rgba(0,0,0,0.6);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:6px;padding:6px 12px;font:700 15px/1 inherit;cursor:pointer;opacity:0;transition:opacity .3s}
+#stage.full #maxexit{display:block}
+#stage.full.showexit #maxexit,#stage.full #maxexit:focus,#stage.full #maxexit:hover{opacity:1}
+#stage.full #side,#stage.full #banner{display:none!important}
 #numbox{position:absolute;right:24px;top:20px;z-index:10;background:var(--panel);border:3px solid var(--selb);font-size:40px;font-weight:700;color:var(--num);padding:2px 18px;display:none}
 /* Blocks menu: opens over the left of the grid */
 #nav{position:absolute;left:12px;top:320px;width:330px;height:348px;z-index:9;box-sizing:border-box;background:var(--panel);border:3px solid var(--selb);border-radius:var(--r);display:none;flex-direction:column;box-shadow:12px 0 30px rgba(0,0,0,.55)}
@@ -367,6 +373,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     </div>
   </div>
 
+  <button type="button" id="maxexit" title="Back to the guide layout (Back / Esc)">✕ SMALLER</button>
   <div id="player" class="hide"><iframe id="yt" title="Video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><div id="np" aria-live="polite"></div>
     <div id="radio" hidden aria-live="polite"><div id="rd-top"><b id="rd-head">WEATHERSTAR RADIO</b><span id="rd-clock"></span></div>
       <div id="rd-mid"><div id="rd-now">NOW PLAYING</div><div id="rd-title"></div><div id="rd-by"></div><div id="rd-wx"></div><div id="rd-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="rd-hint"></div></div></div>
@@ -382,6 +389,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
       <button type="button" class="btn green" data-app="radar">LIVE RADAR</button>
       <button type="button" class="btn ghost" data-app="forecast">FORECAST</button>
       <!-- WeatherStar (channel 4) and Weatherscan (channel 5) are channels in the guide, not buttons here -->
+      <button type="button" class="btn ghost" id="maxbtn" hidden title="Make the video fill the screen (V) · Back to return">▣ BIG VIDEO</button>
       <button type="button" class="btn ghost" id="fullbtn" hidden>⛶ FULL</button>
       <a class="btn ghost" id="origbtn" href="/" title="Switch back to the original Weather TV layout">ORIGINAL</a>
       <button type="button" class="chip" id="musicbtn" title="Play WeatherStar Radio behind the guide" aria-label="WeatherStar Radio music" aria-pressed="false">♪</button>
@@ -1123,6 +1131,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     $('r-info').hidden = !(mode === 'watch' && !full && !panels.info);
     $('r-side').hidden = !(mode === 'watch' && !full && !panels.side);
     $('fullbtn').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);   // TV / console browsers without it: no button
+    $('maxbtn').hidden = mode !== 'watch';
   }
 
   // ── Pages that open above the bottom bar: Forecast, Live Radar, WeatherStar, About… ──
@@ -1658,9 +1667,11 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
       if (k === 'ArrowUp' || k === 'PageUp' || k === 'ChannelUp') surf(-1);
       else if (k === 'ArrowDown' || k === 'PageDown' || k === 'ChannelDown') surf(1);
       else if ((k === 'ArrowLeft' || k === 'ArrowRight') && panels.side) { const cur = current(); const t = tabsFor(cur.ch, cur.c); tab = t[(t.indexOf(tab) + (k === 'ArrowRight' ? 1 : -1) + t.length) % t.length]; renderSide(false); }
-      else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { if (full) toggleFull(); else openGuide(); }
-      else if (k === 'g' || k === 'G' || k === 'Enter') openGuide();
-      else if (k === 'f' || k === 'F') toggleFull();
+      else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { if (full) setMax(false); else openGuide(); }
+      else if (k === 'g' || k === 'G') openGuide();
+      else if (k === 'Enter') { if (full) setMax(false); else openGuide(); }
+      else if (k === 'v' || k === 'V') setMax(!full);
+      else if (k === 'f' || k === 'F') { if (document.fullscreenEnabled || document.webkitFullscreenEnabled) toggleFull(); else setMax(!full); }
       else if (k === 'h' || k === 'H') { const cur = current(); if (cur) toggleFav(cur.ch); }
       else if (k === 'i' || k === 'I') setPanel('info', !panels.info);
       else if (k === 'm' || k === 'M') setPanel('side', !panels.side);
@@ -1841,6 +1852,31 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
   document.addEventListener('webkitfullscreenchange', () => { fullLabel(); setTimeout(fit, 60); });
   fullLabel();
   $('fullbtn').onclick = toggleFull;
+  // BIG VIDEO: the guide's own "maximize" (no browser full screen needed, so it works in the Xbox
+  // app too). The bar and panels hide; Back / Esc / ✕ SMALLER bring them back.
+  let maxHintT = null;
+  function setMax(on) {
+    if (on && mode !== 'watch') return;
+    full = !!on;
+    stage.classList.toggle('full', full);
+    layout(); updateBar();
+    if (full) {
+      stage.classList.add('showexit'); clearTimeout(maxHintT);
+      maxHintT = setTimeout(() => stage.classList.remove('showexit'), 3500);
+      toast('Back or Esc returns to the guide layout');
+      flashOsd();
+    } else {
+      stage.classList.remove('showexit');
+      setTimeout(() => { const b = $('maxbtn'); if (b && !b.hidden) b.focus(); }, 50);
+    }
+  }
+  $('maxbtn').onclick = () => setMax(true);
+  $('maxexit').onclick = () => setMax(false);
+  stage.addEventListener('mousemove', () => {
+    if (!full) return;
+    stage.classList.add('showexit'); clearTimeout(maxHintT);
+    maxHintT = setTimeout(() => stage.classList.remove('showexit'), 2500);
+  });
 
   function toggleSkin() { skin = skin === 'classic' ? 'wtv' : 'classic'; LS.set('wtvGuideSkin', skin); applySkin(); }
   $('skinbtn').onclick = toggleSkin;
