@@ -1,4 +1,4 @@
-// WeatherTV — free cursor for the Xbox app — updated 2026-12-12T21:30:00Z build.1797111000
+// WeatherTV — free cursor for the Xbox app — updated 2026-12-13T23:10:00Z build.1797203400
 //
 // A mouse-style cursor that goes anywhere on the screen, so a controller can
 // do what a mouse does: point at any button, click the radar, open menus.
@@ -12,8 +12,10 @@
 //                       a page down/up
 //   Right stick click → same as A
 //   B                 → back (closes what's open, top-most first)
-//   X                 → switch between the cursor and the old highlight
-//                       (main screen; the guide keeps X for its block list)
+//   View              → cursor on/off (X does the same on the main screen;
+//                       the guide keeps X for its block list)
+//   Over a YouTube video, A clicks YouTube's own buttons (captions, settings…):
+//                       the Xbox app passes a real click into the player
 //
 // On by default in the Xbox app (WeatherTVXbox in the user agent). ?cursor=1
 // turns it on in any browser for testing (arrows, Enter, Escape, +/-).
@@ -132,8 +134,18 @@
         button: 0, buttons: type === 'mousedown' ? 1 : 0, relatedTarget: related || null }));
     } catch (_) {}
   }
+  // Another site's frame (the YouTube player): the page can't reach inside it, so the Xbox app
+  // (1.0.15+) sends a real mouse move / click there for us. Older apps just ignore the message.
+  const wv = () => { try { return window.chrome && chrome.webview && chrome.webview.postMessage ? chrome.webview : null; } catch (_) { return null; } };
+  const foreign = (t) => !!(t && t.el && t.el.tagName === 'IFRAME' && t.win === window);
+  let moveSentAt = 0;
+  function sendMouse(kind) {
+    const w = wv(); if (!w || !XBOX_APP) return false;
+    try { w.postMessage('wtv-' + kind + ' ' + JSON.stringify({ x: Math.round(C.x), y: Math.round(C.y) })); return true; } catch (_) { return false; }
+  }
   function hover() {
     const t = target();
+    if (foreign(t) && performance.now() - moveSentAt > 90) { moveSentAt = performance.now(); sendMouse('move'); }   // shows YouTube's controls
     const el = t && t.el;
     if (el !== C.hover) {
       if (C.hover && C.hover.isConnected) { try { const w = C.hover.ownerDocument.defaultView; C.hover.dispatchEvent(new w.MouseEvent('mouseout', { bubbles: true, view: w, clientX: t ? t.x : 0, clientY: t ? t.y : 0, relatedTarget: el || null })); } catch (_) {} }
@@ -356,6 +368,7 @@
     if (bar) { grabStart(bar); return; }
     const t = target(); if (!t || !t.el) return;
     const el = t.el;
+    if (foreign(t) && sendMouse('click')) { setTimeout(hover, 250); return; }   // YouTube's own buttons: captions, settings, play
     const sel = el.closest && el.closest('select');
     if (sel && !sel.disabled) {
       if (t.win.WTV_TV && t.win.WTV_TV.openPicker) t.win.WTV_TV.openPicker(sel);
@@ -426,8 +439,8 @@
     else { if (C.hot) { C.hot.classList.remove('wtvc-hot'); C.hot = null; } }
     // The highlight and the radar's own map pointer step aside while the cursor is on
     try { if (origCursorMode) origCursorMode(C.on, false); } catch (_) {}
-    if (announce) tip(C.on ? 'Cursor on · stick moves it · A clicks · right stick scrolls · RB/LB zoom the map · X for the highlight'
-      : 'Highlight on · the D-pad moves between buttons · X for the cursor', 5500);
+    if (announce) tip(C.on ? 'Cursor on · stick moves it · A clicks · right stick scrolls · View turns it off'
+      : 'Cursor off · the D-pad moves between buttons · View brings the cursor back', 5500);
     if (!C.on) { try { if (window.WTV_TV && window.WTV_TV.focusFirst) window.WTV_TV.focusFirst(); } catch (_) {} }
   }
   C.setOn = setOn;
@@ -452,6 +465,8 @@
   C.handleKey = (e) => {
     const key = e.key, k = e.keyCode || 0;
     const isX = key === 'GamepadX' || k === 197;
+    // View (the Xbox app sends it as a key): our cursor on/off, on every page
+    if (key === 'GamepadView' || k === 208) { setOn(!C.on, true); return true; }
     // X on the main screen switches cursor ↔ highlight (the guide keeps X for itself)
     if (isX && hasTV(window)) { setOn(!C.on, true); return true; }
     if (!C.on) return false;
