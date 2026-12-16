@@ -1,4 +1,4 @@
-// WeatherTV — TV remote navigation (Samsung Tizen + other smart TVs) — updated 2026-11-28T04:40:00Z build.1795927000
+// WeatherTV — TV remote navigation (Samsung Tizen + other smart TVs) — updated 2026-12-16T04:10:00Z build.1797394200
 //
 // Loaded by index.html and radar.html. Only switches on for TVs (or ?tv=1 for
 // testing on a computer), so phones and desktops are unaffected.
@@ -22,6 +22,7 @@
   const params = new URLSearchParams(location.search);
   const ua = navigator.userAgent || '';
   const isTV = params.get('tv') === '1'
+    || params.has('tvhost')                               // opened by the Samsung app (?tvhost=tizen)
     || /Tizen|SMART-TV|SmartTV|SMARTTV|Web0S|WebOS|NetCast|HbbTV|BRAVIA|AFT[A-Z]|Android TV|GoogleTV|CrKey|Xbox/i.test(ua)
     || (window.parent !== window && (() => { try { return !!window.parent.WTV_TV && window.parent.WTV_TV.active; } catch (_) { return false; } })());
   const keyHooks = [];
@@ -143,6 +144,16 @@
   try { sameOriginParent = window.parent !== window && !!window.parent.location.href; } catch (_) { sameOriginParent = false; }
   const inFrame = sameOriginParent;
   const inShell = window.parent !== window && !sameOriginParent;
+
+  // Samsung app: when the TV keeps the remote on the app's own page instead of on us, the app
+  // passes each key here ({wtvTv:'key'}); we press it on the page as if it arrived directly
+  if (inShell) window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || !e.data || e.data.wtvTv !== 'key') return;
+    const code = e.data.keyCode || 0;
+    const ev = new KeyboardEvent('keydown', { key: e.data.key || '', bubbles: true, cancelable: true });
+    try { Object.defineProperty(ev, 'keyCode', { get: () => code }); Object.defineProperty(ev, 'which', { get: () => code }); } catch (_) {}
+    (document.activeElement || document.body).dispatchEvent(ev);
+  });
 
   // Samsung: media / channel / color keys must be registered to be delivered
   try {
