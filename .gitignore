@@ -17,3 +17,8 @@ public/camera-count.js
 
 # Files waiting to be deleted by hand — never commit
 _to_delete/
+
+# Other Weather TV projects kept in this folder for convenience: never pushed to GitHub / Railway
+/weathertv-app/
+/wxtiles-sidecar/
+/certificates/
