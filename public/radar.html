@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-12T21:30:00Z build.1797111000 -->
+<!-- WeatherTV Radar — updated 2026-12-21T12:10:00Z build.1798114200 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -8949,6 +8949,8 @@ const WTV_INFO = {
   'snow-prob':     { t:'Chance of Heavy Snow', w:'The chance of at least 4, 8 or 12 inches of snow, for each of the next 3 days.', r:'40%+ is a real possibility worth planning around; 70%+ means it\'s likely.' },
   'ice-prob':      { t:'Chance of Icing', w:'The chance of a quarter inch or more of ice from freezing rain, for each of the next 3 days.', r:'A quarter inch of ice brings down tree limbs and power lines and makes roads glazed.' },
   'white-xmas':    { t:'White Christmas Watch', w:'The chance of at least 1 inch of snow on the ground on Christmas morning. It starts from NOAA\'s 1991–2020 history for each city, leans warmer or colder with NOAA\'s Climate Prediction Center outlook, and switches over to the GFS forecast as Christmas gets close.', r:'A snowflake means likely white, a tree means likely green. Faded ones are toss-ups. Orange shading is where NOAA leans warmer than normal, blue colder. Point at a city for its numbers.' },
+  'santa':         { t:'Santa Tracker', w:'Santa\'s sleigh on Christmas Eve, on the same route and timetable as Google Santa Tracker, so both maps show him in the same place. He takes off from the North Pole early on Christmas Eve and works west with midnight around the world.', r:'Presents fall while he\'s over a city. The box shows where he is, his next stop, and when he reaches the stop nearest you. The bells can be turned off there too.' },
+  'holiday-travel':{ t:'Holiday Travel Forecast', w:'For each travel day around a major holiday, how the weather looks for driving and flying from 7 AM to 1 AM Eastern: snow, freezing rain, strong wind, heavy rain, dense fog and severe storms. Green is good, yellow is fair, red is poor.', r:'Fair means slow down and allow extra time. Poor means delays are likely; travel only if you must, or go a day earlier or later. Point at or tap the map to see what is causing it. Shown the week before Memorial Day, the Fourth of July, Labor Day, Thanksgiving, Christmas and New Year\'s.' },
   'snow-depth':    { t:'Snow on the Ground', w:'How deep the snow is right now, from NOAA\'s daily national snow analysis.', r:'Useful for travel and for seeing where a storm has already hit.' },
   'hazards':       { t:'Road Closures & Weather Hazards', w:'Every road, bridge and ramp closed right now — whatever the cause: construction, crashes, events or weather — plus weather problems on the road: flooding, snow and ice, downed trees and power lines, slides, fires. From state transportation departments (511), in the states that share them with us.', r:'Red ring · the road is closed. The icon says why: 🚧 construction · 🚨 crash or incident · 🎪 event · ⛔ other · weather icons for weather. Lane-only closures are left out — the road is still open. Turn on “Weather-related only” to hide closures that aren’t weather.' },
   'hazards-weather': { t:'Weather-related only', w:'Shows only the road problems weather caused — flooding, snow and ice, storm damage, slides, fires, fog — and hides construction, crash and event closures.', r:'Works with Road Closures & Weather Hazards turned on.' },
@@ -10171,7 +10173,9 @@ const SEASONAL_ITEMS = [
   {id:'snow-prob',   ico:'🌨', name:'Chance of Heavy Snow',     sub:'WPC · 4″ / 8″ / 12″ or more · Day 1–3',                      def:false, season:'winter'},
   {id:'ice-prob',    ico:'🧊', name:'Chance of Icing',          sub:'WPC · ¼″ of ice or more · Day 1–3',                          def:false, season:'winter'},
   {id:'snow-depth',  ico:'⛄', name:'Snow on the Ground',       sub:'NOHRSC daily snow depth',                                    def:false, season:'winter'},
-  {id:'white-xmas',  ico:'🎄', name:'White Christmas Watch',    sub:'Chance of snow on the ground Christmas morning · NOAA',     def:false, season:'winter', when:'xmas'},
+  {id:'holiday-travel', ico:'🚗', name:'Holiday Travel Forecast', sub:'Good, fair or poor travel days · snow, ice, wind, rain & storms', def:false, season:'holiday', when:'travel'},
+  {id:'white-xmas',  ico:'🎄', name:'White Christmas Watch',    sub:'Chance of snow on the ground Christmas morning · NOAA',     def:false, season:'holiday', when:'xmas'},
+  {id:'santa',       ico:'🎅', name:'Santa Tracker',            sub:'Follow Santa\'s sleigh on Christmas Eve · with sleigh bells', def:false, season:'holiday', when:'santa'},
   {id:'roads',       ico:'🛣', name:'Winter Road Conditions',   sub:'State 511 reports · zoom in · where states share them',      def:false, season:'winter'},
   {id:'fall-now',      ico:'🍁', name:'Fall Colors — Now',          sub:'Where the leaves are right now · updated daily',  def:false, season:'fall', needs:'foliage', frameKind:'now'},
   {id:'fall-forecast', ico:'🍂', name:'Fall Colors — Next 7 Days',  sub:'Expected color a week from now',  def:false, season:'fall', needs:'foliage', frameKind:'forecast'},
@@ -10197,7 +10201,9 @@ function _usOnScreen() {
 function seasonalInSeason(item) {
   const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
   const south = false;                 // today's sources are all US; southern seasons are ready for later sources
+  if (item.when === 'santa') return md >= 1215 && md <= 1226;   // Santa Tracker: worldwide, Dec 15–26
   if (!_usOnScreen()) return false;
+  if (item.when === 'travel') return _htTravelActive();          // Holiday Travel Forecast: lower 48, travel weeks only
   if (item.when === 'xmas') return md >= 1201 && md <= 1226;   // White Christmas Watch: Dec 1–26 only
   if (item.season === 'winter') return south ? (md >= 415 && md <= 1015) : (md >= 1015 || md <= 515);
   if (item.season === 'fall') return south ? (md >= 301 && md <= 531) : (md >= 901 && md <= 1130);
@@ -10206,11 +10212,13 @@ function seasonalInSeason(item) {
 function seasonalAvailable(item) {
   // The White Christmas Watch is only listed from late November to early January
   if (item.when === 'xmas') { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1120 || md <= 105; }
+  if (item.when === 'santa') { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1215 && md <= 1227; }
+  if (item.when === 'travel') return _htTravelActive();
   return true;
 }
 let _seasonSig = '';
 // Winter first, then Autumn, each under its own small heading
-const SEASON_GROUPS = [['winter', '❄️ Winter'], ['fall', '🍁 Autumn']];
+const SEASON_GROUPS = [['holiday', '🎉 Holidays'], ['winter', '❄️ Winter'], ['fall', '🍁 Autumn']];
 function seasonGroupsHTML(items, rowFn) {
   return SEASON_GROUPS.map(([k, label]) => {
     const its = items.filter(i => i.season === k);
@@ -10604,6 +10612,615 @@ function stopWhiteXmas() {
   document.getElementById('sl-white-xmas')?.remove(); _seasonLegendVisibility();
 }
 
+// ── Santa Tracker (santa.js on the server: Google Santa Tracker's route, so both maps agree) ──
+// Our own artwork: side view (sleigh + 8 reindeer) and a front view used while he turns around.
+// Test any moment of the trip: radar.html?santaClock=2026-12-25T06:49:30Z  (add &santaSpeed=60 to fast-forward)
+let _sn = null;
+const _snQ = new URLSearchParams(location.search);
+const _snBase = _snQ.get('santaClock') ? Date.parse(_snQ.get('santaClock')) : NaN;
+const _snSpeed = Math.max(1, +_snQ.get('santaSpeed') || 1);
+const _snT0 = Date.now();
+const _snNow = () => isNaN(_snBase) ? Date.now() : _snBase + (Date.now() - _snT0) * _snSpeed;
+const SANTA_BELLS_URL = '/sounds/sleigh-bells-loop.wav';
+const SANTA_BELLS_VOL = 0.35;
+
+function _snSetup() {
+  if (document.getElementById('wtv-santa-defs')) return;
+  const st = document.createElement('style');
+  st.textContent = `
+.santa-mk{width:0;height:0;pointer-events:none}
+.santa-sc{position:absolute;left:0;top:0;width:0;height:0;filter:drop-shadow(0 0 9px rgba(255,220,150,.4))}
+.santa-side{position:absolute;left:-44px;top:-42px;width:280px;height:84px;transform-origin:44px 42px}
+.santa-front{position:absolute;left:-60px;top:-56px;width:120px;height:90px;transform-origin:60px 56px;opacity:0}
+.santa-side svg,.santa-front svg{width:100%;height:100%;overflow:visible;display:block}
+.santa-mk .leg-a{transform-box:fill-box;transform-origin:50% 0;animation:snGallopA .42s ease-in-out infinite alternate}
+.santa-mk .leg-b{transform-box:fill-box;transform-origin:50% 0;animation:snGallopB .42s ease-in-out infinite alternate}
+@keyframes snGallopA{from{transform:rotate(28deg)}to{transform:rotate(-18deg)}}
+@keyframes snGallopB{from{transform:rotate(-24deg)}to{transform:rotate(22deg)}}
+.santa-mk .fleg-a{transform-box:fill-box;transform-origin:50% 0;animation:snFgA .42s ease-in-out infinite alternate}
+.santa-mk .fleg-b{transform-box:fill-box;transform-origin:50% 0;animation:snFgB .42s ease-in-out infinite alternate}
+@keyframes snFgA{from{transform:scaleY(1)}to{transform:scaleY(.6)}}
+@keyframes snFgB{from{transform:scaleY(.6)}to{transform:scaleY(1)}}
+.santa-mk .bobA{animation:snBobA .84s ease-in-out infinite}
+.santa-mk .bobB{animation:snBobB .84s ease-in-out infinite}
+@keyframes snBobA{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes snBobB{0%,100%{transform:translateY(-2px)}50%{transform:translateY(1px)}}
+.santa-mk .wave{transform-box:fill-box;transform-origin:10% 90%;animation:snWave 1.6s ease-in-out infinite}
+@keyframes snWave{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-22deg)}80%{transform:rotate(6deg)}90%{transform:rotate(-18deg)}}
+.santa-mk.parked .leg-a,.santa-mk.parked .leg-b,.santa-mk.parked .bobA,.santa-mk.parked .bobB{animation:none}
+.sn-btns{display:flex;gap:0.35rem;margin-top:0.35rem;flex-wrap:wrap}
+.sn-btns button{font:inherit;font-size:0.7rem;color:var(--text,#e8eefc);background:rgba(255,255,255,.06);border:1px solid var(--border,#334);border-radius:6px;padding:0.25rem 0.5rem;cursor:pointer}
+.sn-btns button.on{background:#b3202a;border-color:#ffcf6e}
+.sn-big{font-size:0.82rem;font-weight:700;line-height:1.25}
+.sn-line{font-size:0.7rem;color:var(--muted);margin-top:0.12rem;line-height:1.3}`;
+  document.head.appendChild(st);
+  const d = document.createElement('div');
+  d.id = 'wtv-santa-defs';
+  d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  d.innerHTML = `<svg width="0" height="0"><defs>
+<linearGradient id="snRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5323b"/><stop offset="1" stop-color="#9e1620"/></linearGradient>
+<linearGradient id="snGold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f8d57a"/><stop offset="1" stop-color="#c8922c"/></linearGradient>
+<linearGradient id="snFur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a6a42"/><stop offset="1" stop-color="#6b4528"/></linearGradient>
+<symbol id="snDeer" viewBox="0 0 64 52" overflow="visible">
+<path class="leg-b" d="M22 30 l-3 14 l-3 4" stroke="#5a3a22" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+<path class="leg-a" d="M44 29 l3 13 l4 3" stroke="#5a3a22" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+<path d="M12 24 C12 16 22 13 34 14 C44 14 50 16 52 22 C53 29 46 33 34 33 C22 33 12 31 12 24Z" fill="url(#snFur)"/>
+<path d="M20 30 C28 33 40 33 48 29" stroke="#d9b48a" stroke-width="2" fill="none" opacity=".7" stroke-linecap="round"/>
+<path d="M12 21 l-5 -3 l2 6z" fill="#f3e6d3"/>
+<path d="M46 19 C49 12 52 8 55 6 L60 9 C58 13 55 18 52 23Z" fill="url(#snFur)"/>
+<ellipse cx="59" cy="8" rx="6" ry="4" fill="#8a5d39" transform="rotate(18 59 8)"/>
+<circle cx="64" cy="10.5" r="1.8" fill="#2a1a10"/><circle cx="58" cy="6.3" r="1" fill="#1a1008"/>
+<path d="M54 3 l-2 -3" stroke="#6b4528" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M56 3 C55 -4 52 -8 48 -10 M53 -4 l-5 -1 M51 -7 l-1 -5 M58 2 C60 -5 64 -8 67 -9 M61 -4 l4 -4" stroke="#e9d3a6" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M46 16 C48 22 47 28 44 31" stroke="#c22a2a" stroke-width="2.6" fill="none"/><circle cx="47" cy="24" r="1.6" fill="url(#snGold)"/>
+<path class="leg-a" d="M24 30 l-4 13 l-4 3" stroke="#7a4f2e" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+<path class="leg-b" d="M46 29 l4 12 l5 2" stroke="#7a4f2e" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+</symbol>
+<symbol id="snDeerF" viewBox="0 0 40 52" overflow="visible">
+<path class="fleg-a" d="M15 34 v15" stroke="#6b4528" stroke-width="3.4" stroke-linecap="round"/>
+<path class="fleg-b" d="M25 34 v15" stroke="#6b4528" stroke-width="3.4" stroke-linecap="round"/>
+<ellipse cx="20" cy="31" rx="10" ry="8.5" fill="url(#snFur)"/>
+<path d="M12 9 C6 2 5 -4 7 -8 M9 3 l-6 -1 M8 -2 l-4 -4 M28 9 C34 2 35 -4 33 -8 M31 3 l6 -1 M32 -2 l4 -4" stroke="#e9d3a6" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<ellipse cx="11" cy="12" rx="4" ry="2" fill="#7a4f2e" transform="rotate(-25 11 12)"/>
+<ellipse cx="29" cy="12" rx="4" ry="2" fill="#7a4f2e" transform="rotate(25 29 12)"/>
+<ellipse cx="20" cy="16" rx="6.5" ry="8" fill="#93633e"/><ellipse cx="20" cy="22" rx="4" ry="3" fill="#b98a5e"/>
+<circle cx="20" cy="21.5" r="1.8" fill="#2a1a10"/><circle cx="17.3" cy="14.5" r="1.1" fill="#1a1008"/><circle cx="22.7" cy="14.5" r="1.1" fill="#1a1008"/>
+<path d="M11 28 C16 32 24 32 29 28" stroke="#c22a2a" stroke-width="2.6" fill="none"/><circle cx="20" cy="31" r="1.8" fill="url(#snGold)"/>
+</symbol></defs></svg>`;
+  document.body.appendChild(d);
+}
+
+const _SN_SIDE = `<svg viewBox="0 0 350 104">
+<path d="M96 52 C150 46 230 30 330 6" stroke="#d9b04e" stroke-width="1.4" fill="none" opacity=".9"/>
+<path d="M96 55 C150 54 230 42 322 18" stroke="#d9b04e" stroke-width="1.2" fill="none" opacity=".7"/>
+<g class="bobB" opacity=".82"><use href="#snDeer" x="128" y="36" width="48" height="39"/></g>
+<g class="bobA" opacity=".82"><use href="#snDeer" x="184" y="27" width="48" height="39"/></g>
+<g class="bobB" opacity=".82"><use href="#snDeer" x="240" y="18" width="48" height="39"/></g>
+<g class="bobA" opacity=".82"><use href="#snDeer" x="296" y="9" width="48" height="39"/></g>
+<g class="bobA"><use href="#snDeer" x="118" y="46" width="54" height="44"/></g>
+<g class="bobB"><use href="#snDeer" x="174" y="37" width="54" height="44"/></g>
+<g class="bobA"><use href="#snDeer" x="230" y="28" width="54" height="44"/></g>
+<g class="bobB"><use href="#snDeer" x="286" y="19" width="54" height="44"/></g>
+<path d="M14 46 C8 30 20 18 32 22 C42 18 50 30 44 46Z" fill="#7a4a2a"/>
+<path d="M20 26 C26 22 34 22 40 26" stroke="#a87048" stroke-width="2" fill="none"/>
+<rect x="22" y="14" width="11" height="11" rx="1.5" fill="#2f9e5a"/><path d="M27.5 14v11M22 19.5h11" stroke="#f6d36b" stroke-width="2"/>
+<rect x="33" y="17" width="9" height="9" rx="1.5" fill="#3a7bd5" transform="rotate(12 37 21)"/>
+<path d="M44 50 C44 34 52 28 62 28 C72 28 78 36 78 50Z" fill="#d42a33"/><path d="M60 30 v20" stroke="#f4f4f4" stroke-width="3"/>
+<g class="wave"><path d="M72 36 C80 30 84 24 86 18" stroke="#d42a33" stroke-width="6" stroke-linecap="round" fill="none"/>
+<circle cx="86.5" cy="16.5" r="3.6" fill="#2a2a2a"/><path d="M83 21 l6 2" stroke="#f4f4f4" stroke-width="3" stroke-linecap="round"/></g>
+<circle cx="63" cy="20" r="8" fill="#f2c7a5"/>
+<path d="M55 21 C55 33 71 34 72 21 C68 25 59 25 55 21Z" fill="#fbfbfb"/>
+<path d="M58 21.5 C61 24 66 24 69 21.5" stroke="#fbfbfb" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="66.5" cy="18" r="1.1" fill="#2a1a10"/><circle cx="69.5" cy="21" r="1.8" fill="#e6907a"/>
+<path d="M54 15 C56 5 66 2 72 8 C76 11 78 16 82 15" stroke="#d42a33" stroke-width="7" fill="none" stroke-linecap="round"/>
+<path d="M54.5 15.5 C60 13 66 13 71.5 15.5" stroke="#f4f4f4" stroke-width="4" stroke-linecap="round" fill="none"/>
+<circle cx="83" cy="15.5" r="3.4" fill="#f4f4f4"/>
+<path d="M6 44 C6 40 10 40 14 42 L92 42 C100 42 104 34 102 28 C108 32 110 44 100 54 C94 60 84 62 70 62 L22 62 C12 62 6 56 6 44Z" fill="url(#snRed)"/>
+<path d="M14 46 L94 46" stroke="url(#snGold)" stroke-width="2.4"/>
+<path d="M20 54 C40 50 60 58 84 52" stroke="url(#snGold)" stroke-width="1.6" fill="none" opacity=".8"/>
+<path d="M14 62 v8 M82 62 v8" stroke="url(#snGold)" stroke-width="3"/>
+<path d="M2 70 L96 70 C106 70 112 66 112 60 C112 56 108 55 106 58" stroke="url(#snGold)" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+</svg>`;
+const _SN_FRONT = `<svg viewBox="0 0 160 120">
+<path d="M70 18 C72 10 88 10 90 18 L92 30 L68 30Z" fill="#d42a33"/>
+<path d="M56 22 C52 12 62 6 68 12 L66 28 L58 28Z" fill="#7a4a2a"/>
+<g class="wave"><path d="M89 20 C96 15 99 9 100 4" stroke="#d42a33" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="100.5" cy="3" r="3" fill="#2a2a2a"/></g>
+<circle cx="80" cy="8" r="6.5" fill="#f2c7a5"/>
+<path d="M73 9 C73 20 87 20 87 9 C84 12 76 12 73 9Z" fill="#fbfbfb"/>
+<circle cx="77.6" cy="6.5" r=".9" fill="#2a1a10"/><circle cx="82.4" cy="6.5" r=".9" fill="#2a1a10"/><circle cx="80" cy="9" r="1.3" fill="#e6907a"/>
+<path d="M73 3 C74 -4 84 -6 87 -1 C89 1 90 3 92 3" stroke="#d42a33" stroke-width="6" fill="none" stroke-linecap="round"/>
+<path d="M73.5 3.5 C77 2 83 2 86.5 3.5" stroke="#f4f4f4" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+<circle cx="93" cy="3.5" r="2.8" fill="#f4f4f4"/>
+<path d="M56 24 C54 20 58 18 61 22 L99 22 C102 18 106 20 104 24 L100 46 C98 50 62 50 60 46Z" fill="url(#snRed)"/>
+<path d="M60 28 H100" stroke="url(#snGold)" stroke-width="2"/>
+<path d="M64 48 C62 54 60 56 57 55 M96 48 C98 54 100 56 103 55" stroke="url(#snGold)" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M70 44 L66 94 M90 44 L94 94" stroke="#d9b04e" stroke-width="1" opacity=".8"/>
+<g class="bobB" opacity=".8"><use href="#snDeerF" x="60" y="42" width="20" height="26"/><use href="#snDeerF" x="80" y="42" width="20" height="26"/></g>
+<g class="bobA" opacity=".86"><use href="#snDeerF" x="54" y="52" width="25" height="32"/><use href="#snDeerF" x="81" y="52" width="25" height="32"/></g>
+<g class="bobB" opacity=".93"><use href="#snDeerF" x="47" y="64" width="31" height="40"/><use href="#snDeerF" x="82" y="64" width="31" height="40"/></g>
+<g class="bobA"><use href="#snDeerF" x="39" y="78" width="38" height="49"/><use href="#snDeerF" x="83" y="78" width="38" height="49"/></g>
+</svg>`;
+
+// Great-circle point k (0–1) of the way from a to b
+function _snSlerp(a, b, k) {
+  const r = Math.PI / 180, v = (la, lo) => [Math.cos(la * r) * Math.cos(lo * r), Math.cos(la * r) * Math.sin(lo * r), Math.sin(la * r)];
+  const A = v(a.lat, a.lng), B = v(b.lat, b.lng);
+  const d = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
+  if (d < 1e-7) return [a.lat, a.lng];
+  const s1 = Math.sin((1 - k) * d) / Math.sin(d), s2 = Math.sin(k * d) / Math.sin(d);
+  const x = s1 * A[0] + s2 * B[0], y = s1 * A[1] + s2 * B[1], z = s1 * A[2] + s2 * B[2];
+  return [Math.atan2(z, Math.hypot(x, y)) / r, Math.atan2(y, x) / r];
+}
+// Keep him on the copy of the world you're looking at (the route crosses the date line 7 times)
+const _snWrap = (lng) => { const c = map.getCenter().lng; while (lng - c > 180) lng -= 360; while (lng - c < -180) lng += 360; return lng; };
+
+// Where Santa is at time t — same rules as Google's tracker: at a stop from arrival to departure, flying in between
+function _snWhere(t) {
+  const R = _sn.route, S = R.stops, n = S.length;
+  if (t < R.takeoff) return { mode: 'wait', i: 0, lat: S[0].lat, lng: S[0].lng, presents: 0, next: S[1] };
+  if (t >= R.landing) return { mode: 'home', i: n - 1, lat: S[n - 1].lat, lng: S[n - 1].lng, presents: S[n - 1].presents };
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S[m].arr <= t) lo = m; else hi = m - 1; }
+  const a = S[lo], b = S[Math.min(n - 1, lo + 1)];
+  if (t < a.dep) {
+    const prev = lo ? S[lo - 1].presents : 0, k = (t - a.arr) / Math.max(1, a.dep - a.arr);
+    return { mode: 'over', i: lo, lat: a.lat, lng: a.lng, presents: prev + (a.presents - prev) * k, at: a, next: b };
+  }
+  const k = Math.min(1, (t - a.dep) / Math.max(1, b.arr - a.dep)), p = _snSlerp(a, b, k);
+  return { mode: 'fly', i: lo, k, lat: p[0], lng: p[1], presents: a.presents, from: a, next: b };
+}
+
+const _snFmt = (n) => Math.round(n).toLocaleString('en-US');
+const _snClock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const _snDay = (ms) => new Date(ms).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+function _snIn(ms) {
+  const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+  return (d ? d + ' day' + (d > 1 ? 's ' : ' ') : '') + (h ? h + ' hr ' : '') + (d ? '' : mm + ' min');
+}
+const _snRegion = (s) => String(s.region || '').replace(/, United States$/, '').replace(/^United States$/, '');
+const _snPlace = (s) => { if (!s) return ''; const r = _snRegion(s); return r && r !== s.city ? `${s.city}, ${r}` : s.city; };
+
+// The stop nearest the viewer's location (if we know it), for "Santa reaches you around…"
+function _snNearest() {
+  if (userLat == null || userLng == null || !_sn.route) return null;
+  const r = Math.PI / 180;
+  let best = null, bd = Infinity;
+  for (const s of _sn.route.stops) {
+    if (s.id === 'takeoff' || s.id === 'landing') continue;
+    const dLat = (s.lat - userLat) * r, dLng = (s.lng - userLng) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(userLat * r) * Math.cos(s.lat * r) * Math.sin(dLng / 2) ** 2;
+    const d = 2 * 6371 * Math.asin(Math.sqrt(h));
+    if (d < bd) { bd = d; best = s; }
+  }
+  return bd < 800 ? best : null;
+}
+
+// ── Sleigh bells: a seamless Web Audio loop, started by the click that turns the layer on ──
+const _snBells = { ctx: null, gain: null, src: null, buf: null, muted: false };
+try { _snBells.muted = localStorage.getItem('wtv-santa-bells') === 'off'; } catch (_) {}
+async function _snBellsStart() {
+  const B = _snBells;
+  if (B.muted || !_sn || document.hidden) return;
+  try {
+    B.ctx = B.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (B.ctx.state === 'suspended') {
+      B.ctx.resume().catch(() => {});
+      // Some TVs need one more press before sound can start
+      const kick = () => { B.ctx && B.ctx.resume().catch(() => {}); removeEventListener('pointerdown', kick, true); removeEventListener('keydown', kick, true); };
+      addEventListener('pointerdown', kick, true); addEventListener('keydown', kick, true);
+    }
+    if (!B.buf) B.buf = await B.ctx.decodeAudioData(await (await fetch(SANTA_BELLS_URL)).arrayBuffer());
+    if (B.src || !_sn || B.muted) return;
+    B.gain = B.ctx.createGain();
+    B.gain.gain.setValueAtTime(0, B.ctx.currentTime);
+    B.gain.gain.linearRampToValueAtTime(SANTA_BELLS_VOL, B.ctx.currentTime + 0.5);
+    B.src = B.ctx.createBufferSource(); B.src.buffer = B.buf; B.src.loop = true;
+    B.src.connect(B.gain).connect(B.ctx.destination); B.src.start();
+  } catch (e) { console.warn('[santa] bells unavailable', e); }
+}
+function _snBellsStop() {
+  const B = _snBells; if (!B.src) return;
+  const s = B.src, g = B.gain, now = B.ctx.currentTime; B.src = null;
+  g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0, now + 0.4);
+  try { s.stop(now + 0.45); } catch (_) {}
+}
+function _snBellsVis() { if (!_sn) return; document.hidden ? _snBellsStop() : _snBellsStart(); }
+
+// ── Legend: built once, then only its text changes (keeps TV-remote focus on the buttons) ──
+function _snLegend(msg) {
+  const el = _seasonLegendBox('santa'); if (!el) return;
+  if (msg) { el.innerHTML = _legTitle('🎅 Santa Tracker') + _legNote(msg); _sn.legendBuilt = false; _seasonLegendVisibility(); return; }
+  if (!_sn.legendBuilt) {
+    el.innerHTML = _legTitle('🎅 Santa Tracker')
+      + '<div class="sn-big" data-sn="status"></div><div class="sn-line" data-sn="presents"></div><div class="sn-line" data-sn="next"></div><div class="sn-line" data-sn="you"></div>'
+      + '<div class="sn-btns"><button type="button" data-sn="follow">📍 Follow Santa</button><button type="button" data-sn="bells"></button></div>'
+      + _legNote('Santa\u2019s stops and times come from <a href="https://santatracker.google.com" target="_blank" rel="noopener" style="color:inherit">Google Santa Tracker</a>, so our map matches theirs.');
+    el.querySelector('[data-sn="follow"]').addEventListener('click', () => { _sn.follow = !_sn.follow; if (_sn.follow) _snGoTo(true); _snLegendTick(true); });
+    el.querySelector('[data-sn="bells"]').addEventListener('click', () => {
+      _snBells.muted = !_snBells.muted;
+      try { localStorage.setItem('wtv-santa-bells', _snBells.muted ? 'off' : 'on'); } catch (_) {}
+      _snBells.muted ? _snBellsStop() : _snBellsStart(); _snLegendTick(true);
+    });
+    _sn.legendBuilt = true; _seasonLegendVisibility();
+  }
+  _snLegendTick(true);
+}
+function _snLegendTick(force) {
+  const el = document.getElementById('sl-santa'); if (!el || !_sn || !_sn.legendBuilt || !_sn.w) return;
+  const w = _sn.w, t = _snNow(), set = (k, v) => { const n = el.querySelector(`[data-sn="${k}"]`); if (n && n.textContent !== v) n.textContent = v; };
+  if (w.mode === 'wait') {
+    set('status', 'Getting ready at the North Pole');
+    set('presents', `Takes off in ${_snIn(_sn.route.takeoff - t)} · ${_snDay(_sn.route.takeoff)}`);
+    set('next', `First stop: ${_snPlace(w.next)}`);
+  } else if (w.mode === 'home') {
+    set('status', 'Back home at the North Pole. Merry Christmas!');
+    set('presents', _snFmt(w.presents) + ' presents delivered');
+    set('next', '');
+  } else if (w.mode === 'over') {
+    set('status', 'Over ' + _snPlace(w.at));
+    set('presents', _snFmt(w.presents) + ' presents delivered');
+    set('next', w.next && w.next !== w.at ? `Next: ${_snPlace(w.next)} · ${_snClock(w.next.arr)}` : '');
+  } else {
+    set('status', 'Flying to ' + _snPlace(w.next));
+    set('presents', _snFmt(w.presents) + ' presents delivered');
+    set('next', `Arrives ${_snClock(w.next.arr)}`);
+  }
+  const near = _snNearest();
+  set('you', !near || w.mode === 'home' ? '' : w.at === near ? `He’s over ${near.city} right now! 🎁` : t < near.arr ? `Near you: ${near.city} around ${_snDay(near.arr)}` : `Santa has been to ${near.city} 🎁`);
+  if (force) {
+    const f = el.querySelector('[data-sn="follow"]'), b = el.querySelector('[data-sn="bells"]');
+    if (f) { f.classList.toggle('on', !!_sn.follow); f.style.display = w.mode === 'fly' || w.mode === 'over' ? '' : 'none'; }
+    if (b) b.textContent = _snBells.muted ? '🔕 Bells off' : '🔔 Bells on';
+  }
+}
+
+function _snLatLng() { return L.latLng(_sn.w.lat, _snWrap(_sn.w.lng)); }
+// Santa sits a little above the middle, clear of the legend box (which covers the lower half on phones)
+function _snNudge(animate) {
+  if (!_sn || !_sn.w) return;
+  const c = map.getContainer(), pt = map.latLngToContainerPoint(_snLatLng());
+  const dx = pt.x - c.clientWidth / 2, dy = pt.y - c.clientHeight * 0.38;
+  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) map.panBy([dx, dy], { animate, duration: 1 });
+}
+function _snGoTo(fly) {
+  if (!_sn || !_sn.w) return;
+  if (fly) { map.flyTo(_snLatLng(), Math.max(3, Math.min(map.getZoom(), 5)), { duration: 1.5 }); setTimeout(() => _snNudge(true), 1700); }
+  else _snNudge(true);
+}
+
+// ── Presents + sparkles: one canvas over the map ──
+function _snCanvasSize() {
+  if (!_sn || !_sn.cv) return;
+  const c = map.getContainer(), dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  _sn.cv.width = c.clientWidth * dpr; _sn.cv.height = c.clientHeight * dpr;
+  _sn.cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const _SN_COLORS = [['#e53945', '#ffd166'], ['#2a9d5c', '#f1f1f1'], ['#3a7bd5', '#ffd166'], ['#f4a261', '#e53945'], ['#9b5de5', '#f1f1f1']];
+
+function _snFrame(ts) {
+  if (!_sn) return;
+  _sn.raf = requestAnimationFrame(_snFrame);
+  if (!_sn.route) return;
+  const dt = Math.min(0.05, (ts - (_sn.last || ts)) / 1000); _sn.last = ts;
+  const t = _snNow(), w = _snWhere(t); _sn.w = w;
+  const ll = _snLatLng();
+  _sn.marker.setLatLng(ll);
+  _sn.mkEl = _sn.mkEl || _sn.marker.getElement();
+  const flying = w.mode === 'fly', moving = flying || w.mode === 'over';
+  if (_sn.mkEl) _sn.mkEl.classList.toggle('parked', !moving);
+
+  // Which way is he heading on screen? (checked 4× a second)
+  if (moving && ts - (_sn.headAt || 0) > 250) {
+    _sn.headAt = ts;
+    const ahead = flying ? _snSlerp(w.from, w.next, Math.min(1, w.k + 0.03)) : (w.next && w.next !== w.at ? _snSlerp(w.at, w.next, 0.05) : null);
+    if (ahead) {
+      const p0 = map.latLngToLayerPoint(ll), p1 = map.latLngToLayerPoint(L.latLng(ahead[0], _snWrap(ahead[1])));
+      const dx = p1.x - p0.x, dy = p1.y - p0.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.5) {
+        const want = dx >= 0 ? 1 : -1;
+        if (!_sn.turn && want !== _sn.facing) _sn.turn = { from: _sn.facing, to: want, u: 0 };
+        _sn.tiltTo = flying ? Math.max(-14, Math.min(14, Math.atan2(dy, Math.abs(dx) + 0.001) * 57.3)) * want : 0;
+      }
+    }
+  }
+  if (!flying) _sn.tiltTo = 0;
+  _sn.tilt += ((_sn.tiltTo || 0) - _sn.tilt) * Math.min(1, dt * 4);
+
+  // Turning around: side view narrows and swings out, front view takes over, other side swings in
+  let sx = _sn.facing, sideOp = 1, frontOp = 0, frontSX = 1, lift = 0, sway = 0;
+  if (_sn.turn) {
+    const T = _sn.turn; T.u = Math.min(1, T.u + dt / 1.3);
+    const u = T.u, sm = (a, b) => { const x = Math.min(1, Math.max(0, (u - a) / (b - a))); return x * x * (3 - 2 * x); };
+    if (u < 0.5) { sx = T.from * (1 - 0.85 * sm(0, 0.42)); sideOp = 1 - sm(0.25, 0.45); }
+    else { sx = T.to * (0.15 + 0.85 * sm(0.58, 1)); sideOp = sm(0.55, 0.75); }
+    frontOp = sm(0.22, 0.42) * (1 - sm(0.58, 0.78));
+    frontSX = 0.75 + 0.25 * Math.sin(Math.PI * u);
+    lift = Math.sin(Math.PI * u) * 18; sway = Math.sin(Math.PI * u) * 22 * T.from;
+    if (u >= 0.5) _sn.facing = T.to;
+    if (u >= 1) _sn.turn = null;
+  }
+  const S = _sn.scale, bob = moving ? Math.sin(ts / 380) * 4 : 0;
+  _sn.sc.style.transform = `translate(${sway * S}px, ${(-58 + bob - lift) * S}px) scale(${S})`;
+  _sn.side.style.transform = `rotate(${_sn.tilt}deg) scaleX(${sx})`;
+  _sn.side.style.opacity = sideOp;
+  _sn.front.style.opacity = frontOp;
+  _sn.front.style.transform = `scale(${frontSX},1)`;
+
+  // Particles (kept in screen space; shifted when the map pans)
+  const ref = map.latLngToContainerPoint(_sn.refLL);
+  if (_sn.lastRef) { const ddx = ref.x - _sn.lastRef.x, ddy = ref.y - _sn.lastRef.y; if (ddx || ddy) for (const q of _sn.parts) { q.x += ddx; q.y += ddy; } }
+  _sn.lastRef = ref;
+  const pt = map.latLngToContainerPoint(ll);
+  const sx0 = pt.x + sway * S, sy0 = pt.y + (-58 + bob - lift + 16) * S;
+  if (w.mode === 'over') {
+    _sn.dropAcc += dt;
+    while (_sn.dropAcc > 0.09) {
+      _sn.dropAcc -= 0.09;
+      const [box, rib] = _SN_COLORS[(Math.random() * _SN_COLORS.length) | 0];
+      _sn.parts.push({ kind: 'gift', x: sx0 + (Math.random() - 0.5) * 20 * S, y: sy0, vx: (Math.random() - 0.5) * 18, vy: 10 + Math.random() * 20,
+        r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 3, s: (7 + Math.random() * 5) * Math.max(0.8, S), box, rib, life: 0, max: 1.8 });
+    }
+  }
+  if (flying && !_sn.turn && Math.random() < 0.7) _sn.parts.push({ kind: 'spark', x: sx0 - _sn.facing * 50 * S, y: sy0 - 2 * S, life: 0, max: 1.1, s: Math.random() * 2 + 1 });
+  if (_sn.parts.length > 260) _sn.parts.splice(0, _sn.parts.length - 260);
+  const cx = _sn.cx, c = map.getContainer();
+  if (_sn.parts.length || _sn.dirty || w.mode === 'over') {
+    cx.clearRect(0, 0, c.clientWidth, c.clientHeight); _sn.dirty = false;
+    if (w.mode === 'over') {
+      const g = cx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, 60 * S);
+      g.addColorStop(0, 'rgba(255,210,120,.28)'); g.addColorStop(1, 'rgba(255,210,120,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(pt.x, pt.y, 60 * S, 0, 7); cx.fill(); _sn.dirty = true;
+    }
+    for (let k = _sn.parts.length - 1; k >= 0; k--) {
+      const q = _sn.parts[k]; q.life += dt;
+      if (q.life > q.max) { _sn.parts.splice(k, 1); _sn.dirty = true; continue; }
+      const a = 1 - q.life / q.max;
+      if (q.kind === 'spark') {
+        q.x -= _sn.facing * 12 * dt; q.y += 6 * dt;
+        cx.fillStyle = `rgba(255,236,170,${a})`; cx.beginPath(); cx.arc(q.x, q.y, q.s * (1 - q.life / 1.4), 0, 7); cx.fill();
+      } else {
+        q.vy += 70 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.r += q.vr * dt;
+        cx.save(); cx.globalAlpha = a; cx.translate(q.x, q.y); cx.rotate(q.r);
+        cx.fillStyle = q.box; cx.fillRect(-q.s / 2, -q.s / 2, q.s, q.s);
+        cx.fillStyle = q.rib; cx.fillRect(-1, -q.s / 2, 2, q.s); cx.fillRect(-q.s / 2, -1, q.s, 2);
+        cx.beginPath(); cx.ellipse(-2, -q.s / 2 - 1.5, 2.2, 1.4, -0.5, 0, 7); cx.ellipse(2, -q.s / 2 - 1.5, 2.2, 1.4, 0.5, 0, 7); cx.fill();
+        cx.restore();
+      }
+      _sn.dirty = true;
+    }
+  }
+
+  // Follow: keep him in the middle part of the screen
+  if (_sn.follow && moving && ts - (_sn.followAt || 0) > 1000) {
+    _sn.followAt = ts;
+    const W = c.clientWidth, H = c.clientHeight;
+    if (pt.x < W * 0.2 || pt.x > W * 0.8 || pt.y < H * 0.2 || pt.y > H * 0.6) _snGoTo(false);
+  }
+  if (ts - (_sn.legAt || 0) > 500) { _sn.legAt = ts; _snLegendTick(); }
+}
+
+function _snLoad(first) {
+  fetch('/api/santa-route').then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+    if (!_sn) return;
+    if (!ok || !j.stops) { if (!_sn.route) _snLegend(j && j.error || 'Santa\u2019s route isn\u2019t ready yet. Trying again in a minute.'); _sn.retry = setTimeout(() => _snLoad(first), 60000); return; }
+    const had = !!_sn.route; _sn.route = j;
+    _sn.w = _snWhere(_snNow());
+    _snLegend();
+    if (!had && first && (_sn.w.mode === 'fly' || _sn.w.mode === 'over')) _snGoTo(true);
+  }).catch(() => { if (_sn && !_sn.route) _snLegend('Couldn\u2019t reach Santa\u2019s route. Trying again in a minute.'); if (_sn) _sn.retry = setTimeout(() => _snLoad(first), 60000); });
+}
+
+function startSanta() {
+  if (_sn) return;
+  _snSetup();
+  const kind = window.WTV_VIEWER || 'desktop';
+  _sn = { route: null, w: null, follow: true, facing: 1, turn: null, tilt: 0, tiltTo: 0, parts: [], dropAcc: 0,
+    scale: kind === 'touch' ? 0.62 : kind === 'desktop' ? 0.8 : 1.05, refLL: map.getCenter() };
+  if (!map.getPane('santaPane')) { const p = map.createPane('santaPane'); p.style.zIndex = 645; p.style.pointerEvents = 'none'; }
+  _sn.marker = L.marker(map.getCenter(), { pane: 'santaPane', interactive: false, keyboard: false,
+    icon: L.divIcon({ className: 'santa-mk', iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="santa-sc"><div class="santa-side">${_SN_SIDE}</div><div class="santa-front">${_SN_FRONT}</div></div>` }) }).addTo(map);
+  const el = _sn.marker.getElement();
+  _sn.sc = el.querySelector('.santa-sc'); _sn.side = el.querySelector('.santa-side'); _sn.front = el.querySelector('.santa-front');
+  _sn.cv = document.createElement('canvas');
+  _sn.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:645';
+  map.getContainer().appendChild(_sn.cv); _sn.cx = _sn.cv.getContext('2d'); _snCanvasSize();
+  _sn.onResize = () => _snCanvasSize();
+  _sn.onZoom = () => { if (!_sn) return; _sn.parts.length = 0; _sn.dirty = true; _sn.refLL = map.getCenter(); _sn.lastRef = null; };
+  _sn.onDrag = () => { if (_sn && _sn.follow) { _sn.follow = false; _snLegendTick(true); } };
+  map.on('resize', _sn.onResize); map.on('zoomend', _sn.onZoom); map.on('dragstart', _sn.onDrag);
+  document.addEventListener('visibilitychange', _snBellsVis);
+  _snLegend('Finding Santa…');
+  _snLoad(true);
+  _sn.refresh = setInterval(() => _snLoad(false), 15 * 60 * 1000);
+  _sn.raf = requestAnimationFrame(_snFrame);
+  _snBellsStart();
+}
+function stopSanta() {
+  if (!_sn) return;
+  cancelAnimationFrame(_sn.raf); clearInterval(_sn.refresh); clearTimeout(_sn.retry);
+  map.off('resize', _sn.onResize); map.off('zoomend', _sn.onZoom); map.off('dragstart', _sn.onDrag);
+  document.removeEventListener('visibilitychange', _snBellsVis);
+  _snBellsStop();
+  if (_sn.marker) map.removeLayer(_sn.marker);
+  if (_sn.cv) _sn.cv.remove();
+  _sn = null;
+  document.getElementById('sl-santa')?.remove(); _seasonLegendVisibility();
+}
+
+// ── Holiday Travel Forecast (holiday-travel.js on the server: NOAA GFS/HRRR via Open-Meteo + SPC) ──
+// Filled Good / Fair / Poor areas for each travel day around a major holiday, 7 AM – 1 AM Eastern.
+// Live while any travel day falls between today and a week from now (Eastern). A function declaration,
+// so the Layers panel can ask before this part of the page has run.
+function _htTravelActive() {
+  const ymd = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+  const add = (iso, n) => { const t = new Date(iso + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  const nth = (y, m, wd, n) => { const f = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); return 1 + ((wd - f + 7) % 7) + (n - 1) * 7; };
+  const last = (y, m, wd) => { const l = new Date(Date.UTC(y, m, 0)); return l.getUTCDate() - ((l.getUTCDay() - wd + 7) % 7); };
+  const days = (y) => {
+    const mem = ymd(y, 5, last(y, 5, 1)), lab = ymd(y, 9, nth(y, 9, 1, 1)), tg = ymd(y, 11, nth(y, 11, 4, 4));
+    return [ymd(y - 1, 12, 30), ymd(y - 1, 12, 31), ymd(y, 1, 1), ymd(y, 1, 2)]
+      .concat([-3, -2, -1, 0].map(n => add(mem, n)), [2, 3, 4, 5].map(d => ymd(y, 7, d)), [-3, -2, -1, 0].map(n => add(lab, n)),
+        [-2, -1, 0, 2, 3].map(n => add(tg, n)), [22, 23, 24, 25, 26, 27].map(d => ymd(y, 12, d)));
+  };
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), wk = add(today, 7), y = +today.slice(0, 4);
+  return days(y).concat(days(y + 1)).some(d => d >= today && d <= wk);
+}
+
+let _ht = null;
+const HT_RGB = [[34, 197, 94], [250, 204, 21], [239, 68, 68]];          // good, fair, poor
+const HT_NAMES = ['Good', 'Fair', 'Poor'], HT_DOTS = ['🟢', '🟡', '🔴'];
+const HT_BOUNDS = { s: 24.4, n: 49.6, w: -125.4, e: -66.4 };
+const _htCat = (s) => s < 1 ? 0 : s < 2 ? 1 : 2;
+const _htMerc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+
+function _htDraw() {
+  if (!_ht || !_ht.data || !_ht.day) return;
+  const D = _ht.data, g = D.grid, vals = D.data[_ht.day];
+  if (_ht.layer) { map.removeLayer(_ht.layer); _ht.layer = null; }
+  if (!vals) return;
+  if (!_ht.cache[_ht.day]) {
+    const full = new Float32Array(g.nlat * g.nlon).fill(NaN);
+    D.cells.forEach((k, i) => { const v = vals[i]; if (v) full[k] = v[0] / 10; });
+    const B = HT_BOUNDS, yN = _htMerc(B.n), yS = _htMerc(B.s);
+    const W = window.WTV_VIEWER === 'xbox' || window.WTV_VIEWER === 'tv' ? 800 : 1100;
+    const H = Math.round(W * (yN - yS) / ((B.e - B.w) * Math.PI / 180));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data;
+    const at = (a, o) => (a < 0 || o < 0 || a >= g.nlat || o >= g.nlon) ? NaN : full[a * g.nlon + o];
+    for (let y = 0; y < H; y++) {
+      const my = yN - (y + 0.5) / H * (yN - yS), lat = (2 * Math.atan(Math.exp(my)) - Math.PI / 2) * 180 / Math.PI;
+      const gy = Math.min(g.nlat - 1.001, Math.max(0, (lat - g.lat0) / g.step)), a0 = Math.floor(gy), fy = gy - a0;   // stretch the edge rows to the border
+      for (let x = 0; x < W; x++) {
+        const lon = B.w + (x + 0.5) / W * (B.e - B.w), gx = Math.min(g.nlon - 1.001, Math.max(0, (lon - g.lon0) / g.step)), o0 = Math.floor(gx), fx = gx - o0;
+        // Smooth between the four nearest grid points (skipping any without data), then pick the color
+        let sum = 0, wt = 0;
+        const v00 = at(a0, o0), v01 = at(a0, o0 + 1), v10 = at(a0 + 1, o0), v11 = at(a0 + 1, o0 + 1);
+        if (v00 === v00) { const w = (1 - fx) * (1 - fy); sum += v00 * w; wt += w; }
+        if (v01 === v01) { const w = fx * (1 - fy); sum += v01 * w; wt += w; }
+        if (v10 === v10) { const w = (1 - fx) * fy; sum += v10 * w; wt += w; }
+        if (v11 === v11) { const w = fx * fy; sum += v11 * w; wt += w; }
+        if (!wt) continue;
+        const c = HT_RGB[_htCat(sum / wt)], p = (y * W + x) * 4;
+        px[p] = c[0]; px[p + 1] = c[1]; px[p + 2] = c[2]; px[p + 3] = 255;
+      }
+    }
+    cx.putImageData(img, 0, 0);
+    // Keep the color on land, then draw state lines on top
+    const P = ([lo, la]) => [(lo - B.w) / (B.e - B.w) * W, (yN - _htMerc(la)) / (yN - yS) * H];
+    const path = () => { cx.beginPath(); for (const r of D.outline) { r.forEach((pt, i) => { const [X, Y] = P(pt); i ? cx.lineTo(X, Y) : cx.moveTo(X, Y); }); cx.closePath(); } };
+    cx.globalCompositeOperation = 'destination-in'; path(); cx.fill();
+    cx.globalCompositeOperation = 'source-over'; path(); cx.strokeStyle = 'rgba(255,255,255,0.55)'; cx.lineWidth = W > 900 ? 1 : 0.8; cx.stroke();
+    _ht.cache[_ht.day] = cv.toDataURL('image/png');
+  }
+  if (!map.getPane('htPane')) { const p = map.createPane('htPane'); p.style.zIndex = 380; p.style.pointerEvents = 'none'; }
+  _ht.layer = L.imageOverlay(_ht.cache[_ht.day], [[HT_BOUNDS.s, HT_BOUNDS.w], [HT_BOUNDS.n, HT_BOUNDS.e]],
+    { pane: 'htPane', opacity: 0.6, interactive: false, attribution: 'Holiday travel: WeatherTV · NOAA GFS/HRRR (Open-Meteo) · NOAA SPC' }).addTo(map);
+}
+
+// Why an area got its color (shown on hover, or on tap for a few seconds)
+function _htWhy(v) {
+  const out = [];
+  if (v[1] >= 1) { const s = v[1] / 10; out.push(`Snow ${s < 1 ? 'under 1″' : s < 2 ? 'about 1–2″' : Math.floor(s) + '–' + Math.ceil(s * 1.3) + '″'}`); }
+  if (v[2] === 2) out.push('Freezing rain'); else if (v[2] === 1) out.push('Freezing drizzle');
+  if (v[3] >= 40) out.push(`Gusts to ${v[3]} mph`);
+  if (v[4] >= 25) out.push(`Rain ${(v[4] / 100).toFixed(1)}″`);
+  if (v[6] >= 1) out.push(['', 'Marginal', 'Slight', 'Enhanced', 'Moderate', 'High'][v[6]] + ' risk of severe storms (SPC)');
+  else if (v[5] === 2) out.push('Thunderstorms, some with hail'); else if (v[5] === 1) out.push('Thunderstorms');
+  if (v[7] >= 2) out.push('Dense fog');
+  return out;
+}
+function _htAt(latlng) {
+  if (!_ht || !_ht.data || !_ht.day) return null;
+  const D = _ht.data, g = D.grid, vals = D.data[_ht.day]; if (!vals) return null;
+  const a = Math.round((latlng.lat - g.lat0) / g.step), o = Math.round((latlng.lng - g.lon0) / g.step);
+  const i = D.cells.indexOf(a * g.nlon + o);
+  return i < 0 ? null : vals[i];
+}
+function _htShowTip(latlng, at) {
+  const v = _htAt(latlng), t = _ht && _ht.tip; if (!t) return;
+  // only over land: the image overlay's own outline is the test (cheap check: inside a state ring)
+  if (!v || !_ht.data.outline.some(r => _htInRing(latlng.lat, latlng.lng, r))) { t.style.display = 'none'; return; }
+  const c = _htCat(v[0] / 10), why = _htWhy(v), day = (_ht.data.days.find(d => d.date === _ht.day) || {}).label || '';
+  t.innerHTML = `<b style="color:rgb(${HT_RGB[c].join(',')})">${HT_DOTS[c]} ${HT_NAMES[c]} for travel</b><span style="opacity:.7"> · ${day}</span>`
+    + `<div style="margin-top:2px">${why.length ? why.join(' · ') : 'No weather trouble expected'}</div>`;
+  t.style.display = 'block';
+  const r = t.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  let x = at.x + 14, y = at.y - r.height - 12;
+  if (x + r.width > W - 6) x = at.x - r.width - 14;
+  if (y < 6) y = at.y + 16;
+  t.style.left = Math.max(6, x) + 'px'; t.style.top = Math.min(H - r.height - 6, y) + 'px';
+}
+function _htInRing(lat, lon, ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (((yi > lat) !== (yj > lat)) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function _htMove(e) { const oe = e.originalEvent; _htShowTip(e.latlng, oe ? { x: oe.clientX, y: oe.clientY } : e.containerPoint); }
+function _htClick(e) { _htMove(e); clearTimeout(_ht.tipTimer); _ht.tipTimer = setTimeout(() => { if (_ht && _ht.tip) _ht.tip.style.display = 'none'; }, 6000); }
+function _htOut() { if (_ht && _ht.tip) _ht.tip.style.display = 'none'; }
+
+function _htLegend(msg) {
+  const el = _seasonLegendBox('holiday-travel'); if (!el) return;
+  const D = _ht && _ht.data;
+  if (msg || !D || !D.active) {
+    el.innerHTML = _legTitle('🚗 Holiday Travel Forecast') + _legNote(msg || (D && D.next
+      ? `The next travel forecast starts ${new Date(D.next.opens + 'T12:00:00Z').toLocaleDateString([], { month: 'long', day: 'numeric', timeZone: 'UTC' })} for ${D.next.holiday}.`
+      : 'No holiday travel days in the next week.'));
+    _seasonLegendVisibility(); return;
+  }
+  const hol = [...new Set(D.days.map(d => d.holiday))].join(' & ');
+  el.innerHTML = _legTitle('🚗 ' + hol + ' Travel Forecast')
+    + `<div class="ht-days" style="display:flex;flex-wrap:wrap;gap:0.25rem;margin:0.15rem 0 0.35rem">${D.days.map(d =>
+        `<button type="button" class="ws-chip${d.date === _ht.day ? ' on' : ''}" data-ht="${d.date}" title="${d.holiday}">${d.label.replace(/^(\w+), (\w+) /, '$1 ')}</button>`).join('')}</div>`
+    + HT_NAMES.map((n, i) => `<div class="leg-row"><span style="display:inline-block;width:16px;height:10px;border-radius:2px;background:rgb(${HT_RGB[i].join(',')});opacity:.8"></span> ${n}${i === 0 ? '' : i === 1 ? ' — slow down, allow extra time' : ' — delays likely, travel only if you must'}</div>`).join('')
+    + _legNote(`${D.window} each day · snow, ice, wind, heavy rain, fog & severe storms. ${window.WTV_VIEWER === 'touch' || window.WTV_VIEWER === 'tv' || window.WTV_VIEWER === 'xbox' ? 'Tap' : 'Point at'} the map to see why.`)
+    + _legNote('NOAA GFS & HRRR (via Open-Meteo) · NOAA Storm Prediction Center · Updated ' + new Date(D.updated).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+  el.querySelectorAll('[data-ht]').forEach(b => b.addEventListener('click', (ev) => {
+    ev.stopPropagation(); _ht.day = b.dataset.ht; _htDraw(); _htLegend();
+    const nb = document.querySelector(`#sl-holiday-travel [data-ht="${_ht.day}"]`); if (nb) nb.focus();
+  }));
+  _seasonLegendVisibility();
+}
+
+function _htLoad() {
+  fetch('/api/holiday-travel').then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+    if (!_ht) return;
+    if (!ok) { if (!_ht.data) _htLegend(j && j.error || 'The travel forecast isn\u2019t ready yet. Trying again shortly.'); _ht.retry = setTimeout(_htLoad, 90000); return; }
+    const changed = !_ht.data || _ht.data.updated !== j.updated;
+    _ht.data = j;
+    if (changed) _ht.cache = {};
+    if (j.active) {
+      if (!_ht.day || !j.days.some(d => d.date === _ht.day)) _ht.day = (j.days[0] || {}).date;
+      if (changed) _htDraw();
+    }
+    _htLegend();
+  }).catch(() => { if (_ht && !_ht.data) _htLegend('Couldn\u2019t load the travel forecast. Trying again shortly.'); if (_ht) _ht.retry = setTimeout(_htLoad, 90000); });
+}
+function startHolidayTravel() {
+  if (_ht) return;
+  _ht = { data: null, day: null, cache: {}, layer: null };
+  _ht.tip = document.createElement('div');
+  _ht.tip.style.cssText = 'position:fixed;z-index:1200;display:none;pointer-events:none;max-width:260px;background:rgba(10,16,30,0.94);color:#e8eefc;border:1px solid rgba(160,190,255,0.3);border-radius:8px;padding:6px 9px;font-size:0.74rem;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+  document.body.appendChild(_ht.tip);
+  map.on('mousemove', _htMove); map.on('click', _htClick); map.on('mouseout', _htOut);
+  _htLegend('Loading the travel forecast…');
+  _htLoad();
+  _ht.timer = setInterval(_htLoad, 30 * 60 * 1000);
+}
+function stopHolidayTravel() {
+  if (!_ht) return;
+  map.off('mousemove', _htMove); map.off('click', _htClick); map.off('mouseout', _htOut);
+  clearInterval(_ht.timer); clearTimeout(_ht.retry); clearTimeout(_ht.tipTimer);
+  if (_ht.layer) map.removeLayer(_ht.layer);
+  if (_ht.tip) _ht.tip.remove();
+  _ht = null;
+  document.getElementById('sl-holiday-travel')?.remove(); _seasonLegendVisibility();
+}
+
 // ── Fall colors (WeatherTV leaf-color model) ──
 let _foliageLayer = null;
 function loadFoliageFrame(id) {
@@ -10642,6 +11259,8 @@ function applySeasonal(id, on) {
   if (id === 'ptype') { on ? startPtype() : stopPtype(); return true; }
   if (id === 'roads') { on ? startRoads() : stopRoads(); return true; }
   if (id === 'white-xmas') { on ? startWhiteXmas() : stopWhiteXmas(); return true; }
+  if (id === 'santa') { on ? startSanta() : stopSanta(); return true; }
+  if (id === 'holiday-travel') { on ? startHolidayTravel() : stopHolidayTravel(); return true; }
   if (id === 'fall-now' || id === 'fall-forecast') {
     // Now and Next 7 Days are one map: turning one on turns the other off
     const other = id === 'fall-now' ? 'fall-forecast' : 'fall-now';

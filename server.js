@@ -1,4 +1,4 @@
-// WeatherTV Server — updated 2026-11-27T03:35:00Z build.1795750500
+// WeatherTV Server — updated 2026-12-21T12:10:00Z build.1798114200
 const express = require('express');
 const compression = require('compression');
 const { applySecurityMiddleware, applyErrorHandler } = require('./security-middleware');
@@ -3073,6 +3073,8 @@ require('./records')(app, { rGet, rSet });
 // 1"+ snow on Christmas, nudged by the CPC outlook, then the GFS forecast. Refreshed
 // by the server every 3 hours and kept in Redis. GET /api/whitexmas
 require('./whitexmas')(app, { rGet, rSet });
+require('./santa')(app, { rGet, rSet });
+require('./holiday-travel')(app, { rGet, rSet });
 require('./nhc-discussions')(app);
 require('./climate')(app);
 require('./ocean')(app);          // ocean temperature point readings + 🚨 Ocean Extremes (NOAA OISST)
