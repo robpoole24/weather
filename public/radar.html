@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-21T12:10:00Z build.1798114200 -->
+<!-- WeatherTV Radar — updated 2026-12-21T14:15:00Z build.1798121700 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -11115,7 +11115,7 @@ function _htDraw() {
   }
   if (!map.getPane('htPane')) { const p = map.createPane('htPane'); p.style.zIndex = 380; p.style.pointerEvents = 'none'; }
   _ht.layer = L.imageOverlay(_ht.cache[_ht.day], [[HT_BOUNDS.s, HT_BOUNDS.w], [HT_BOUNDS.n, HT_BOUNDS.e]],
-    { pane: 'htPane', opacity: 0.6, interactive: false, attribution: 'Holiday travel: WeatherTV · NOAA GFS/HRRR (Open-Meteo) · NOAA SPC' }).addTo(map);
+    { pane: 'htPane', opacity: 0.6, interactive: false, attribution: 'Holiday travel: WeatherTV · ' + (D.model === 'gfs' ? 'NOAA GFS/HRRR' : 'ECMWF') + ' via Open-Meteo · NOAA SPC' }).addTo(map);
 }
 
 // Why an area got its color (shown on hover, or on tap for a few seconds)
@@ -11163,26 +11163,52 @@ function _htMove(e) { const oe = e.originalEvent; _htShowTip(e.latlng, oe ? { x:
 function _htClick(e) { _htMove(e); clearTimeout(_ht.tipTimer); _ht.tipTimer = setTimeout(() => { if (_ht && _ht.tip) _ht.tip.style.display = 'none'; }, 6000); }
 function _htOut() { if (_ht && _ht.tip) _ht.tip.style.display = 'none'; }
 
-function _htLegend(msg) {
-  const el = _seasonLegendBox('holiday-travel'); if (!el) return;
-  const D = _ht && _ht.data;
-  if (msg || !D || !D.active) {
-    el.innerHTML = _legTitle('🚗 Holiday Travel Forecast') + _legNote(msg || (D && D.next
-      ? `The next travel forecast starts ${new Date(D.next.opens + 'T12:00:00Z').toLocaleDateString([], { month: 'long', day: 'numeric', timeZone: 'UTC' })} for ${D.next.holiday}.`
-      : 'No holiday travel days in the next week.'));
-    _seasonLegendVisibility(); return;
+// Day picker: a bar just under the radar's top bar. The legend keeps only the color key.
+function _htBarPos() {
+  const bar = _ht && _ht.bar; if (!bar) return;
+  const tb = document.getElementById('radar-toolbar');
+  bar.style.top = Math.round((tb ? tb.getBoundingClientRect().bottom : 44) + 6) + 'px';
+}
+function _htBar(msg) {
+  if (!_ht) return;
+  if (!_ht.bar) {
+    const st = document.createElement('style'); st.id = 'ht-bar-css';
+    st.textContent = `#ht-bar{position:fixed;left:50%;transform:translateX(-50%);z-index:950;display:flex;align-items:center;gap:0.3rem;
+  max-width:calc(100vw - 280px);overflow-x:auto;scrollbar-width:none;background:rgba(8,14,28,0.9);border:1px solid var(--border,#2a3550);
+  border-radius:10px;padding:0.3rem 0.45rem;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap}
+#ht-bar::-webkit-scrollbar{display:none}
+#ht-bar .ht-lbl{font-family:'Barlow Condensed',sans-serif;font-size:0.74rem;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;padding:0 0.25rem 0 0.1rem}
+#ht-bar .ws-chip{flex:0 0 auto}
+#ht-bar .ht-msg{font-size:0.74rem;color:var(--muted,#9fb0c8);padding:0.1rem 0.3rem}
+@media (max-width:700px){#ht-bar{left:auto;right:8px;transform:none;max-width:calc(100vw - 130px)} #ht-bar .ht-lbl{display:none}}`;
+    document.head.appendChild(st);
+    _ht.bar = document.createElement('div'); _ht.bar.id = 'ht-bar';
+    document.body.appendChild(_ht.bar);
+    _ht.onResize = () => _htBarPos();
+    addEventListener('resize', _ht.onResize);
   }
-  const hol = [...new Set(D.days.map(d => d.holiday))].join(' & ');
-  el.innerHTML = _legTitle('🚗 ' + hol + ' Travel Forecast')
-    + `<div class="ht-days" style="display:flex;flex-wrap:wrap;gap:0.25rem;margin:0.15rem 0 0.35rem">${D.days.map(d =>
-        `<button type="button" class="ws-chip${d.date === _ht.day ? ' on' : ''}" data-ht="${d.date}" title="${d.holiday}">${d.label.replace(/^(\w+), (\w+) /, '$1 ')}</button>`).join('')}</div>`
-    + HT_NAMES.map((n, i) => `<div class="leg-row"><span style="display:inline-block;width:16px;height:10px;border-radius:2px;background:rgb(${HT_RGB[i].join(',')});opacity:.8"></span> ${n}${i === 0 ? '' : i === 1 ? ' — slow down, allow extra time' : ' — delays likely, travel only if you must'}</div>`).join('')
-    + _legNote(`${D.window} each day · snow, ice, wind, heavy rain, fog & severe storms. ${window.WTV_VIEWER === 'touch' || window.WTV_VIEWER === 'tv' || window.WTV_VIEWER === 'xbox' ? 'Tap' : 'Point at'} the map to see why.`)
-    + _legNote('NOAA GFS & HRRR (via Open-Meteo) · NOAA Storm Prediction Center · Updated ' + new Date(D.updated).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
-  el.querySelectorAll('[data-ht]').forEach(b => b.addEventListener('click', (ev) => {
-    ev.stopPropagation(); _ht.day = b.dataset.ht; _htDraw(); _htLegend();
-    const nb = document.querySelector(`#sl-holiday-travel [data-ht="${_ht.day}"]`); if (nb) nb.focus();
-  }));
+  const D = _ht.data;
+  if (msg || !D || !D.active) {
+    _ht.bar.innerHTML = `<span class="ht-lbl">🚗 Travel</span><span class="ht-msg">${msg || (D && D.next
+      ? `Next travel forecast starts ${new Date(D.next.opens + 'T12:00:00Z').toLocaleDateString([], { month: 'long', day: 'numeric', timeZone: 'UTC' })} for ${D.next.holiday}`
+      : 'No holiday travel days in the next week')}</span>`;
+  } else {
+    const hol = [...new Set(D.days.map(d => d.holiday))].join(' & ');
+    _ht.bar.innerHTML = `<span class="ht-lbl">🚗 ${hol} travel</span>` + D.days.map(d =>
+      `<button type="button" class="ws-chip${d.date === _ht.day ? ' on' : ''}" data-ht="${d.date}" title="${d.holiday} · ${D.window}">${d.label.replace(/^(\w+), (\w+) /, '$1 ')}</button>`).join('');
+    _ht.bar.querySelectorAll('[data-ht]').forEach(b => b.addEventListener('click', (ev) => {
+      ev.stopPropagation(); _ht.day = b.dataset.ht; _htDraw(); _htBar();
+      const nb = _ht.bar.querySelector(`[data-ht="${_ht.day}"]`); if (nb) { nb.focus(); nb.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }));
+  }
+  _htBarPos();
+}
+function _htLegend(msg) {
+  _htBar(msg);
+  const D = _ht && _ht.data;
+  if (msg || !D || !D.active) { document.getElementById('sl-holiday-travel')?.remove(); _seasonLegendVisibility(); return; }
+  const el = _seasonLegendBox('holiday-travel'); if (!el) return;
+  el.innerHTML = HT_NAMES.map((n, i) => `<div class="leg-row"><span style="display:inline-block;width:16px;height:10px;border-radius:2px;background:rgb(${HT_RGB[i].join(',')});opacity:.8"></span> ${n} for travel</div>`).join('');
   _seasonLegendVisibility();
 }
 
@@ -11217,6 +11243,8 @@ function stopHolidayTravel() {
   clearInterval(_ht.timer); clearTimeout(_ht.retry); clearTimeout(_ht.tipTimer);
   if (_ht.layer) map.removeLayer(_ht.layer);
   if (_ht.tip) _ht.tip.remove();
+  if (_ht.bar) _ht.bar.remove();
+  if (_ht.onResize) removeEventListener('resize', _ht.onResize);
   _ht = null;
   document.getElementById('sl-holiday-travel')?.remove(); _seasonLegendVisibility();
 }
