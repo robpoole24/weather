@@ -1,4 +1,4 @@
-<!-- WeatherTV App — updated 2026-12-22T06:20:00Z build.1798179600 -->
+<!-- WeatherTV App — updated 2026-12-22T08:30:00Z build.1798187400 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -234,6 +234,15 @@
     100% { opacity:1; transform:translate(-50%,-50%) scale(1) rotate(-2deg); filter:blur(0) drop-shadow(0 6px 18px rgba(0,0,0,.55)); } }
   @keyframes wtsOut { to { opacity:0; transform:translate(-50%,-50%) scale(1.15) rotate(-2deg); filter:blur(8px) drop-shadow(0 6px 18px rgba(0,0,0,.55)); } }
   @keyframes wtvLogoIn { 0% { opacity:0; transform:scale(.82); } 100% { opacity:1; transform:scale(1); } }
+  /* Konami code: the logo glitches when Hidden Places unlocks */
+  #video-placeholder.wts-glitch #wtv-splash-logo { animation: wtsGlitch .9s steps(2, end) both; }
+  @keyframes wtsGlitch { 0%{transform:none;filter:none} 15%{transform:translate(-6px,2px) skewX(8deg);filter:hue-rotate(90deg) saturate(2)}
+    30%{transform:translate(5px,-3px);filter:hue-rotate(200deg) contrast(2)} 45%{transform:translate(-3px,0) scaleY(.92);filter:invert(1)}
+    60%{transform:translate(4px,2px) skewX(-6deg);filter:hue-rotate(300deg)} 80%{transform:translate(-2px,-1px);filter:none} 100%{transform:none;filter:none} }
+  #hp-unlock-toast { position:absolute; left:50%; top:1.2rem; transform:translate(-50%,-10px); opacity:0; z-index:5; background:rgba(10,16,30,.94);
+    border:1px solid #ffd166; color:#fff; border-radius:10px; padding:.55rem 1rem; text-align:center; font-family:'Barlow',sans-serif; transition:all .35s; pointer-events:none; max-width:90%; }
+  #hp-unlock-toast.on { opacity:1; transform:translate(-50%,0); }
+  #hp-unlock-toast span { display:block; font-size:.78rem; opacity:.8; margin-top:2px; }
   @media (prefers-reduced-motion: reduce) { #wts-splash { display:none !important; } #video-placeholder.wts-run #wtv-splash-logo { opacity:1; } }
 
   /* Radar animation behind placeholder */
@@ -1473,6 +1482,80 @@
     img.onload = go;
     img.onerror = function () { if (!done) { done = true; clearTimeout(bail); finish(); } };
     img.src = 'images/watch-the-skies/wts-' + pick + '.webp';
+  })();
+  </script>
+  <script>
+  // Konami code on the home screen unlocks the radar's 🎬 Hidden Places layer (remembered on this device).
+  // Keyboard: ↑↑↓↓←→←→ B A · Xbox controller: D-pad, then B, A · TV remotes: arrows, then OK, OK.
+  // Phones and tablets: swipe ↑↑↓↓←→←→ on the player, then tap it twice.
+  // It only listens while the home screen (the logo) is showing, and only swallows the last two presses.
+  (function () {
+    var ph = document.getElementById('video-placeholder'); if (!ph) return;
+    var SEQ = ['U', 'U', 'D', 'D', 'L', 'R', 'L', 'R'], pos = 0, tail = [];
+    function dir(e) {
+      var k = e.key || '', c = e.keyCode;
+      if (k === 'ArrowUp' || k === 'Up' || k === 'GamepadDPadUp' || c === 38 || c === 203) return 'U';
+      if (k === 'ArrowDown' || k === 'Down' || k === 'GamepadDPadDown' || c === 40 || c === 204) return 'D';
+      if (k === 'ArrowLeft' || k === 'Left' || k === 'GamepadDPadLeft' || c === 37 || c === 205) return 'L';
+      if (k === 'ArrowRight' || k === 'Right' || k === 'GamepadDPadRight' || c === 39 || c === 206) return 'R';
+      return null;
+    }
+    function btn(e) {
+      var k = (e.key || '').toLowerCase(), c = e.keyCode;
+      if (k === 'b' || k === 'gamepadb' || c === 196) return 'B';
+      if (k === 'a' || k === 'gamepada' || c === 195) return 'A';
+      if (k === 'enter' || c === 13) return 'OK';
+      return null;
+    }
+    function home() {
+      if (getComputedStyle(ph).display === 'none') return false;
+      var t = document.activeElement; return !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+    }
+    function unlocked() {
+      var was = false; try { was = localStorage.getItem('wtv-hidden-places') === '1'; localStorage.setItem('wtv-hidden-places', '1'); } catch (_) {}
+      ph.classList.remove('wts-glitch'); void ph.offsetWidth; ph.classList.add('wts-glitch');
+      setTimeout(function () { ph.classList.remove('wts-glitch'); }, 1000);
+      var t = document.getElementById('hp-unlock-toast');
+      if (!t) { t = document.createElement('div'); t.id = 'hp-unlock-toast'; ph.appendChild(t); }
+      t.innerHTML = was ? '🎬 Hidden Places is already unlocked<span>Live Radar ▸ Layers ▸ Hidden Places</span>'
+        : '🎬 Hidden Places unlocked!<span>Open Live Radar ▸ Layers ▸ Hidden Places and start hunting.</span>';
+      t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('on'); }, 5000);
+    }
+    addEventListener('keydown', function (e) {
+      if (!home()) { pos = 0; tail = []; return; }
+      if (pos < SEQ.length) {
+        var d = dir(e);
+        if (d === SEQ[pos]) pos++; else pos = (d === 'U') ? 1 : 0;
+        return;
+      }
+      var b = btn(e);
+      if (!b) { var d2 = dir(e); pos = d2 === 'U' ? 1 : 0; tail = []; return; }
+      e.preventDefault(); e.stopPropagation();          // don't let B go "back" or OK press a button mid-code
+      tail.push(b);
+      if (tail.length === 2) {
+        var ok = (tail[0] === 'B' && tail[1] === 'A') || (tail[0] === 'OK' && tail[1] === 'OK');
+        pos = 0; tail = [];
+        if (ok) unlocked();
+      }
+    }, true);
+    // Touch: swipes on the player stand in for the arrows, two taps for B and A.
+    // Nothing is blocked, so normal scrolling still works while someone swipes.
+    var tPos = 0, tTaps = 0, tLast = 0, sx = 0, sy = 0, st0 = 0;
+    ph.addEventListener('touchstart', function (e) { var t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; st0 = Date.now(); }, { passive: true });
+    ph.addEventListener('touchend', function (e) {
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, now = Date.now();
+      if (now - tLast > 4000) { tPos = 0; tTaps = 0; }               // took too long: start over
+      tLast = now;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 12 && now - st0 < 400) {   // a tap
+        if (tPos < SEQ.length) return;
+        if (++tTaps === 2) { tPos = 0; tTaps = 0; if (home()) unlocked(); }
+        return;
+      }
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
+      var d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U');
+      tTaps = 0;
+      if (tPos < SEQ.length && d === SEQ[tPos]) tPos++; else tPos = d === 'U' ? 1 : 0;
+    }, { passive: true });
   })();
   </script>
 

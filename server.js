@@ -3075,6 +3075,7 @@ require('./records')(app, { rGet, rSet });
 require('./whitexmas')(app, { rGet, rSet });
 require('./santa')(app, { rGet, rSet });
 require('./holiday-travel')(app, { rGet, rSet });
+require('./hidden-places-media')(app, { rGet, rSet });   // 🎬 photos + songs for the radar's Hidden Places
 require('./nhc-discussions')(app);
 require('./climate')(app);
 require('./ocean')(app);          // ocean temperature point readings + 🚨 Ocean Extremes (NOAA OISST)

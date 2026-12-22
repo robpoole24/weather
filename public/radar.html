@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-22T00:15:00Z build.1798157700 -->
+<!-- WeatherTV Radar — updated 2026-12-22T07:30:00Z build.1798183000 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -1443,6 +1443,11 @@
         <div id="sc-result" style="margin-top:0.3rem;min-height:1em;"></div>
       </div>
     </div>
+  </div>
+
+  <div class="lp-section" id="lp-hidden-section" style="display:none">
+    <div class="lp-section-label">🎬 Hidden Places</div>
+    <div id="lp-hidden"></div>
   </div>
 
   <div class="lp-section">
@@ -8950,6 +8955,7 @@ const WTV_INFO = {
   'ice-prob':      { t:'Chance of Icing', w:'The chance of a quarter inch or more of ice from freezing rain, for each of the next 3 days.', r:'A quarter inch of ice brings down tree limbs and power lines and makes roads glazed.' },
   'white-xmas':    { t:'White Christmas Watch', w:'The chance of at least 1 inch of snow on the ground on Christmas morning. It starts from NOAA\'s 1991–2020 history for each city, leans warmer or colder with NOAA\'s Climate Prediction Center outlook, and switches over to the GFS forecast as Christmas gets close.', r:'A snowflake means likely white, a tree means likely green. Faded ones are toss-ups. Orange shading is where NOAA leans warmer than normal, blue colder. Point at a city for its numbers.' },
   'santa':         { t:'Santa Tracker', w:'Santa\'s sleigh on Christmas Eve, on the same route and timetable as Google Santa Tracker, so both maps show him in the same place. He takes off from the North Pole early on Christmas Eve and works west with midnight around the world.', r:'Presents fall while he\'s over a city. The box shows where he is, his next stop, and when he reaches the stop nearest you. The bells can be turned off there too.' },
+  'hidden-places': { t:'Hidden Places', w:'Real movie and TV filming locations hidden around the map, from museums you can visit to houses you can only see from the street. Each ? has one somewhere near it.', r:'Zoom in close to a ? to find what it is hiding. Each place has a little moment the first time you find it. Please respect private homes.' },
   'holiday-travel':{ t:'Holiday Travel Forecast', w:'For each travel day around a major holiday, how the weather looks for driving and flying from 7 AM to 1 AM Eastern: snow, freezing rain, strong wind, heavy rain, dense fog and severe storms. Green is good, yellow is fair, red is poor.', r:'Fair means slow down and allow extra time. Poor means delays are likely; travel only if you must, or go a day earlier or later. Point at or tap the map to see what is causing it. Shown the week before Memorial Day, the Fourth of July, Labor Day, Thanksgiving, Christmas and New Year\'s.' },
   'snow-depth':    { t:'Snow on the Ground', w:'How deep the snow is right now, from NOAA\'s daily national snow analysis.', r:'Useful for travel and for seeing where a storm has already hit.' },
   'hazards':       { t:'Road Closures & Weather Hazards', w:'Every road, bridge and ramp closed right now — whatever the cause: construction, crashes, events or weather — plus weather problems on the road: flooding, snow and ice, downed trees and power lines, slides, fires. From state transportation departments (511), in the states that share them with us.', r:'Red ring · the road is closed. The icon says why: 🚧 construction · 🚨 crash or incident · 🎪 event · ⛔ other · weather icons for weather. Lane-only closures are left out — the road is still open. Turn on “Weather-related only” to hide closures that aren’t weather.' },
@@ -10123,6 +10129,9 @@ const TROPICAL_ITEMS=[
   {id:'surge-risk',   ico:'🏝', name:'Storm Surge Risk',       sub:'NHC · worst case for a Category 1–5 hurricane · any time', def:false},
   {id:'buoys',        ico:'🛟', name:'Buoys',                  sub:'NDBC · wind, waves & water temperature · oceans & Great Lakes', def:false},
   {id:'tide-gauges',  ico:'🌊', name:'Tides & Water Levels',   sub:'NOAA · level now, coastal flooding & coming tides', def:false},
+];
+const HIDDEN_ITEMS=[
+  {id:'hidden-places', ico:'🎬', name:'Hidden Places', sub:'Real movie & TV locations to find · zoom into a ? to reveal one', def:false},
 ];
 const CLIMATE_ITEMS=[
   {id:'sst-anom',   ico:'🌡', name:'Ocean Temperature vs Normal', sub:'NASA · how much warmer or colder the sea is today · daily', def:false},
@@ -11317,6 +11326,808 @@ function stopHolidayTravel() {
   document.getElementById('sl-holiday-travel')?.remove(); _seasonLegendVisibility();
 }
 
+// ── 🎬 Hidden Places (unlocked with the Konami code on the home screen) ──
+// A hunt for real movie and TV locations. With the layer on, each place shows as a "?" somewhere near it;
+// zoom in close enough and it's found: its pin appears, and its moment plays once. "Found 2 of 4" is kept
+// on this device only. Moments never play while an NWS warning is on screen.
+// Art, motion and sound are WeatherTV's own: no movie stills, characters, logos or music.
+const HP_KEY_UNLOCK = 'wtv-hidden-places', HP_KEY_FOUND = 'wtv-hidden-found', HP_KEY_SOUND = 'wtv-egg-sound';
+const _hpUnlocked = () => { try { return localStorage.getItem(HP_KEY_UNLOCK) === '1'; } catch (_) { return false; } };
+const _hpFound = () => { try { return JSON.parse(localStorage.getItem(HP_KEY_FOUND) || '[]'); } catch (_) { return []; } };
+const _hpSave = (list) => { try { localStorage.setItem(HP_KEY_FOUND, JSON.stringify(list)); } catch (_) {} };
+const _hpSoundOn = () => { try { return localStorage.getItem(HP_KEY_SOUND) !== 'off'; } catch (_) { return true; } };
+const _hpSV = (lat, lng) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
+const HP_BADGE = {
+  visit: '<span class="hp-badge visit">🎟️ Open to visit</span>',
+  stay: '<span class="hp-badge stay">🛏️ You can stay here</span>',
+  private: '<span class="hp-badge private">🏠 Private home · please view from the street</span>',
+  fiction: '<span class="hp-badge fiction">🎃 Fictional town</span>',
+  park: '<span class="hp-badge visit">🌳 Public park · open any time</span>',
+  church: '<span class="hp-badge stay">⛪ Active church · visit respectfully</span>',
+  school: '<span class="hp-badge private">🏫 Working high school · view from outside</span>',
+  offices: '<span class="hp-badge private">🚓 State police offices · view from outside</span>',
+  landmark: '<span class="hp-badge private">🏛️ City landmark · offices now, view from outside</span>',
+  firehouse: '<span class="hp-badge visit">🚒 Working firehouse · say hi from the sidewalk</span>',
+  bar: '<span class="hp-badge visit">🍺 Open to visit · bar and restaurant</span>',
+  tours: '<span class="hp-badge stay">🎟️ Private camp · fan tours on set dates only</span>',
+  tours2: '<span class="hp-badge stay">🎟️ Day tours and overnight stays</span>',
+  museum: '<span class="hp-badge visit">🎟️ Museum · open for tours</span>',
+  restaurant: '<span class="hp-badge visit">🍽️ Restaurant · open to visit</span>',
+  steps: '<span class="hp-badge visit">🚶 Public stairs · the house is private</span>',
+};
+// Storm chasers' "BP" for Bill Paxton, Feb 26, 2017: traced from the published Spotter Network map
+const HP_BP = {"dots":[[37.978,-100.211],[37.925,-100.231],[37.804,-100.202],[37.674,-100.196],[37.576,-100.198],[37.436,-100.232],[37.383,-100.136],[37.272,-100.207],[37.201,-100.144],[37.077,-100.195],[36.969,-100.177],[36.855,-100.188],[36.748,-100.174],[36.645,-100.15],[36.505,-100.168],[36.465,-100.156],[36.342,-100.229],[36.197,-100.216],[36.118,-100.161],[35.966,-100.151],[35.89,-100.196],[35.831,-100.156],[35.679,-100.17],[35.595,-100.119],[35.46,-100.217],[35.376,-100.164],[35.254,-100.119],[37.962,-100.137],[37.957,-99.99],[38.025,-99.905],[38.023,-99.781],[38.021,-99.642],[37.976,-99.49],[37.994,-99.376],[37.988,-99.23],[37.942,-99.111],[38.011,-98.938],[37.981,-98.893],[37.998,-98.679],[37.928,-98.597],[37.892,-98.485],[37.838,-98.323],[37.752,-98.355],[37.666,-98.286],[37.537,-98.259],[37.487,-98.282],[37.37,-98.269],[37.261,-98.356],[37.147,-98.359],[37.097,-98.505],[36.974,-98.573],[36.884,-98.681],[36.831,-98.789],[36.755,-98.868],[36.676,-98.903],[36.63,-100.184],[36.604,-100.059],[36.626,-99.927],[36.631,-99.726],[36.666,-99.643],[36.62,-99.541],[36.605,-99.393],[36.618,-99.272],[36.613,-99.155],[36.624,-99.014],[36.617,-98.913],[36.574,-98.843],[36.484,-98.655],[36.507,-98.609],[36.397,-98.485],[36.293,-98.468],[36.238,-98.311],[36.128,-98.329],[35.973,-98.341],[35.888,-98.326],[35.85,-98.38],[35.68,-98.327],[35.599,-98.449],[35.498,-98.501],[35.431,-98.524],[35.357,-98.609],[35.286,-98.704],[35.25,-98.814],[35.236,-100.145],[35.227,-100.033],[35.25,-99.836],[35.223,-99.753],[35.257,-99.65],[35.225,-99.491],[35.23,-99.428],[35.17,-99.244],[35.22,-99.077],[35.268,-99.017],[38.071,-97.265],[37.955,-97.359],[37.821,-97.336],[37.693,-97.335],[37.642,-97.317],[37.519,-97.334],[37.438,-97.299],[37.287,-97.307],[37.191,-97.275],[37.116,-97.293],[36.94,-97.274],[36.863,-97.263],[36.805,-97.309],[36.636,-97.265],[36.6,-97.353],[36.423,-97.359],[36.35,-97.261],[36.242,-97.271],[36.189,-97.331],[35.999,-97.308],[35.881,-97.38],[35.867,-97.318],[35.691,-97.252],[35.61,-97.276],[35.52,-97.309],[35.342,-97.345],[35.247,-97.306],[35.178,-97.331],[37.969,-97.269],[38.007,-97.162],[37.997,-97.043],[37.997,-96.884],[37.999,-96.766],[37.999,-96.734],[37.978,-96.543],[37.965,-96.376],[38.009,-96.273],[38.006,-96.11],[37.938,-96.003],[37.875,-95.871],[37.798,-95.833],[37.734,-95.78],[37.654,-95.739],[37.513,-95.697],[37.463,-95.723],[37.304,-95.704],[37.216,-95.727],[37.131,-95.757],[37.047,-95.812],[36.951,-95.928],[36.898,-96.049],[36.811,-96.093],[36.816,-96.277],[36.718,-96.35],[36.67,-96.499],[36.703,-96.624],[36.71,-96.75],[36.709,-96.845],[36.752,-97.046],[36.717,-97.144],[36.718,-97.233]],"strays":[[37.964,-100.878],[38.779,-97.611],[38.373,-97.248],[38.417,-96.215],[39.03,-95.726],[37.453,-94.721],[36.994,-95.405],[36.904,-94.902],[35.932,-94.958],[35.989,-96.145],[35.864,-95.921],[34.347,-96.173],[33.718,-96.592],[34.648,-99.314],[33.917,-98.56],[34.578,-98.099],[34.532,-97.96]]};
+
+const HIDDEN_PLACES = [
+  { id: 'wakita', name: 'Twister The Movie Museum', film: 'Twister (1996) · Wakita, Oklahoma', lat: 36.88333, lng: -97.92208, reveal: 13, status: 'visit',
+    text: 'Wakita played the town in "Twister," and the movie\u2019s location office on Main Street is now a museum of props, photos and behind-the-scenes video. Small-town hours: check before you drive out.',
+    links: [['Plan a visit', 'https://twistermuseumstore.com']], moment: 'cow', extra: 'bp' },
+  { id: 'aunt-meg', name: 'Aunt Meg\u2019s House Site', film: 'Twister (1996) · Wakita, Oklahoma', lat: 36.8811, lng: -97.92088, reveal: 16, status: 'park',
+    text: 'Aunt Meg\u2019s house was a real Wakita home. The studio fixed it up for filming, then tore it down for the scenes after the tornado. The corner lot at Elm and Apache is now a little park with a brick walk, spinning wind sculptures and a sign with photos of the house. It\u2019s a short walk from the museum.',
+    links: [], moment: 'chimes' },
+  { id: 'christmas-story', name: 'A Christmas Story House', film: 'A Christmas Story (1983) · Cleveland, Ohio', lat: 41.46872, lng: -81.68741, reveal: 15, status: 'visit',
+    text: 'The Parker family\u2019s house, restored to look the way it does in the movie. Tours run all year, the museum and gift shop are across the street, and you can even stay the night.',
+    links: [['Tickets & hours', 'https://housefromachristmasstory.com']], moment: 'snow' },
+  { id: 'poltergeist', name: 'The Poltergeist House', film: 'Poltergeist (1982) · Simi Valley, California', lat: 34.29949, lng: -118.71105, reveal: 15, status: 'stay',
+    text: 'The Freelings\u2019 house is now a themed vacation rental, decorated to match the movie. Sean Clark stayed here for Horror\u2019s Hallowed Grounds. It\u2019s still a home on a neighborhood street, so be a good neighbor.',
+    links: [], moment: 'static' },
+  // ── John Hughes's Chicago suburbs ("Shermer, Illinois") ──
+  { id: 'jh-home-alone', group: 'hughes', name: 'The McCallister House', film: 'Home Alone (1990) · Winnetka', lat: 42.10966, lng: -87.73398, reveal: 16, status: 'private', glyph: '🏠',
+    text: 'The house Kevin defends at 671 Lincoln Avenue. Only the outside was filmed here: the rooms were built as a set in the gym of a closed high school nearby. It\u2019s a family home, so enjoy it from the sidewalk.', links: [], moment: 'lights' },
+  { id: 'jh-church', group: 'hughes', name: 'Trinity United Methodist Church', film: 'Home Alone (1990) · Wilmette', lat: 42.07890, lng: -87.70341, reveal: 16, status: 'church', glyph: '⛪',
+    text: 'The church Kevin walks to on Christmas Eve. This is the outside; the scenes inside were filmed at Grace Episcopal Church in Oak Park.', links: [], moment: null },
+  { id: 'jh-pharmacy', group: 'hughes', name: 'Graeter\u2019s Ice Cream', film: 'Home Alone (1990) · Winnetka', lat: 42.11724, lng: -87.74431, reveal: 16, status: 'visit', glyph: '🍦',
+    text: 'Once the Hubbard Woods Pharmacy, where Kevin runs off with a toothbrush he didn\u2019t pay for. Today it\u2019s an ice cream shop at 940 Green Bay Road, and paying is encouraged.', links: [['Store info', 'https://www.graeters.com/retail-stores/chicago/winnetka']], moment: null },
+  { id: 'jh-uncle-buck', group: 'hughes', name: 'The Russell House', film: 'Uncle Buck (1989) · Evanston', lat: 42.06206, lng: -87.70943, reveal: 16, status: 'private', glyph: '🥞',
+    text: 'Buck\u2019s brother\u2019s house at 2602 Lincoln Street. The look-alike he pounds on first at 2 a.m. is 2609, right across the street. Both are private homes.', links: [], moment: null },
+  { id: 'jh-neal', group: 'hughes', name: 'Neal Page\u2019s House', film: 'Planes, Trains and Automobiles (1987) · Kenilworth', lat: 42.08749, lng: -87.70810, reveal: 16, status: 'private', glyph: '🦃',
+    text: 'The house Neal spends the whole movie trying to get home to for Thanksgiving, at the end of the walk up Warwick Road. A private home.', links: [], moment: 'rings' },
+  { id: 'jh-breakfast-club', group: 'hughes', name: 'Maine North High School', film: 'The Breakfast Club (1985) · Des Plaines', lat: 42.06105, lng: -87.86233, reveal: 15, status: 'offices', glyph: '🕖',
+    text: 'Shermer High\u2019s Saturday detention was filmed in this school after it closed in 1981, and so was the final walk across the football field. Today the building holds Illinois State Police offices, with a plaque about the movie inside. Ferris Bueller filmed some school hallways here too.', links: [], moment: 'clock' },
+  { id: 'jh-gbn', group: 'hughes', name: 'Glenbrook North High School', film: 'Ferris Bueller\u2019s Day Off (1986) · Northbrook', lat: 42.11133, lng: -87.83422, reveal: 15, status: 'school', glyph: '🎓',
+    text: 'The school out front of which Ferris, posing as Sloane\u2019s dad, picks her up. John Hughes went to school here, and Northbrook is the real town behind "Shermer." Please don\u2019t wander the grounds during the school day.', links: [], moment: null },
+  { id: 'jh-water-tower', group: 'hughes', name: 'The "Save Ferris" Water Tower', film: 'Ferris Bueller\u2019s Day Off (1986) · Northbrook', lat: 42.13093, lng: -87.83151, reveal: 15, status: 'visit', glyph: '💧',
+    text: 'Northbrook let the movie paint SAVE FERRIS on its water tower, and the words stayed up for more than 30 years until they were painted over in 2020. The tower is still there with a plaque, and there\u2019s a John Hughes memorial bench behind the library on Cedar Lane.', links: [], moment: 'tower' },
+  { id: 'jh-cameron', group: 'hughes', name: 'The Ben Rose House', film: 'Ferris Bueller\u2019s Day Off (1986) · Highland Park', lat: 42.17378, lng: -87.78533, reveal: 16, status: 'private', glyph: '🚗',
+    text: 'Cameron\u2019s glass-walled house and the garage where his dad kept the car, designed by A. James Speyer. It\u2019s a private home tucked into a wooded ravine.', links: [], moment: null },
+  { id: 'jh-16-church', group: 'hughes', name: 'Glencoe Union Church', film: 'Sixteen Candles (1984) · Glencoe', lat: 42.13566, lng: -87.75656, reveal: 16, status: 'church', glyph: '💒',
+    text: 'Where Samantha\u2019s sister gets married, and where Sam finally gets her birthday after all. A working church at 263 Park Avenue.', links: [], moment: 'candles' },
+  { id: 'jh-16-house', group: 'hughes', name: 'The Baker House', film: 'Sixteen Candles (1984) · Evanston', lat: 42.05655, lng: -87.71893, reveal: 16, status: 'private', glyph: '🎂',
+    text: 'Samantha Baker\u2019s house at 3022 Payne Street, where the whole family forgets her sixteenth birthday. A private home.', links: [], moment: null },
+  // ── Horror houses of Los Angeles ──
+  { id: 'la-elm-street', group: 'la', name: 'The Elm Street House', film: 'A Nightmare on Elm Street (1984) · Hollywood', lat: 34.09677, lng: -118.35811, reveal: 16, status: 'private', glyph: '🌙',
+    text: 'Nancy Thompson\u2019s house, "1428 Elm Street," is really 1428 North Genesee Avenue, just off Sunset Boulevard. The Halloween houses are around the corner. A private home.', links: [], moment: 'sleep' },
+  { id: 'la-halloween-houses', group: 'la', name: 'The Doyle and Wallace Houses', film: 'Halloween (1978) · Hollywood', lat: 34.09868, lng: -118.36047, reveal: 16, status: 'private', glyph: '🎃',
+    text: 'Laurie babysits Tommy at the Doyle house, 1530 North Orange Grove, and Annie babysits Lindsey at the Wallace house right across the street at 1537. Most of the movie\u2019s Halloween night happens on this block. Both are private homes.', links: [], moment: 'pumpkins' },
+  { id: 'la-myers', group: 'la', name: 'The Myers House', film: 'Halloween (1978) · South Pasadena', lat: 34.11579, lng: -118.15705, reveal: 16, status: 'landmark',
+    glyph: '🍂', text: 'Michael\u2019s childhood home. It stood empty when the movie was filmed and was about to be torn down, until it was saved and moved a block to 1000 Mission Street. South Pasadena made it a city landmark, and it holds small offices now. The hardware store Michael robs was across the street at 966 Mission.', links: [], moment: 'leaves' },
+  { id: 'la-strode', group: 'la', name: 'The Strode House', film: 'Halloween (1978) · South Pasadena', lat: 34.11363, lng: -118.15551, reveal: 16, status: 'private', glyph: '🔑',
+    text: 'Laurie Strode\u2019s house at 1115 Oxley Street, across from the South Pasadena library. The Myers house is a short walk away, the same walk Laurie and Tommy take in the movie. A private home.', links: [], moment: null },
+  // ── East Coast ──
+  { id: 'amityville', name: 'The Amityville Horror House', film: 'The Amityville Horror (1979) · Toms River, New Jersey', lat: 39.95033, lng: -74.18842, reveal: 15, status: 'private', glyph: '🏚️',
+    text: 'Amityville wouldn\u2019t let the movie film there, so this riverside house at 18 Brooks Road in Toms River played the part, with the famous quarter-moon windows added to its roof. The house the story is based on, on Long Island, is a private home whose owners changed its address to keep visitors away, so we\u2019ve left it off the map. This one is private too.', links: [], moment: 'eyes' },
+  { id: 'ghostbusters', name: 'Hook & Ladder Company 8', film: 'Ghostbusters (1984) · Tribeca, New York City', lat: 40.71956, lng: -74.00663, reveal: 16, status: 'firehouse', glyph: '🚒',
+    text: 'The Ghostbusters\u2019 headquarters is a real, working FDNY firehouse at 14 North Moore Street, built in 1903. It was twice as wide until Varick Street was widened in 1913. Its firefighters were among the first to respond on September 11, 2001. Fans are welcome to take photos out front; if the doors open, give the trucks room.', links: [], moment: 'firebell' },
+  { id: 'cheers', name: 'Cheers Beacon Hill', film: 'Cheers (1982\u20131993) · Boston', lat: 42.35584, lng: -71.07124, reveal: 16, status: 'bar', glyph: '🍺',
+    text: 'Opened in 1969 as the Bull & Finch Pub, the bar in the basement of 84 Beacon Street is the front steps and doorway from the show\u2019s opening. The owner let the show use the outside for one dollar, and renamed the bar Cheers in 2002. The inside was a set in Hollywood, so it looks different, but you can still grab a seat.', links: [['Visit', 'https://cheersboston.com']], moment: 'clink' },
+  { id: 'crystal-lake', name: 'Camp No-Be-Bo-Sco', film: 'Friday the 13th (1980) · Hardwick, New Jersey', lat: 41.06149, lng: -74.94267, reveal: 14, status: 'tours', glyph: '🛶',
+    text: 'The real Camp Crystal Lake is a Scout camp that\u2019s been running since 1927, and its "Crystal Lake" is Sand Pond. Most of the first movie was filmed here. The camp is closed to visitors except on Crystal Lake Tours dates, when fans can tour the filming spots, watch the movie on site and even stay overnight. Every ticket helps keep the camp running for Scouts.', links: [['Tour dates', 'https://crystallaketours.com']], moment: 'fog' },
+  { id: 'mcfly', group: 'la', name: 'The McFly House', film: 'Back to the Future (1985) · Arleta, Los Angeles', lat: 34.23957, lng: -118.43383, reveal: 16, status: 'private', glyph: '⚡',
+    text: 'Marty\u2019s house in "Lyon Estates" is 9303 Roslyndale Avenue in the San Fernando Valley, built in 1954, one year before Marty\u2019s trip to 1955. It\u2019s in all three movies. The Lyon Estates gate was filmed a few blocks away. A private home; fans are welcome to look from the street.', links: [], moment: 'mph' },
+  // ── More L.A. ──
+  { id: 'la-hedge', group: 'la', name: 'The Halloween Hedge', film: 'Halloween (1978) · South Pasadena', lat: 34.11503, lng: -118.14284, reveal: 16, status: 'private', glyph: '🌿',
+    text: 'The hedge Michael steps out from behind as Laurie walks home is between 1019 and 1025 Montrose Avenue, a few blocks from the Strode and Myers houses. Both are private homes.', links: [], moment: null },
+  { id: 'la-peewee', group: 'la', name: 'Pee-wee\u2019s House', film: 'Pee-wee\u2019s Big Adventure (1985) · South Pasadena', lat: 34.11406, lng: -118.14474, reveal: 16, status: 'private', glyph: '🚲',
+    text: 'Pee-wee\u2019s house is 1848 Oxley Street, down the same street as Laurie Strode\u2019s house from Halloween. Without the movie\u2019s red paint and lawn ornaments it\u2019s much plainer, now a pale yellow with a red door. A private home.', links: [], moment: null },
+  { id: 'la-et', group: 'la', name: 'Elliott\u2019s House', film: 'E.T. the Extra-Terrestrial (1982) · Tujunga', lat: 34.27070, lng: -118.28820, reveal: 16, status: 'private', glyph: '🌙',
+    text: 'Elliott, Gertie and Michael\u2019s house is 7121 Lonzo Street in Tujunga, under the San Gabriel Mountains. The flying-bike chase was filmed about fifteen miles west. A private home.', links: [], moment: 'stars' },
+  { id: 'la-gamble', group: 'la', name: 'The Gamble House', film: 'Back to the Future (1985) · Pasadena', lat: 34.15057, lng: -118.16150, reveal: 16, status: 'museum', glyph: '🕰️',
+    text: 'Doc Brown\u2019s 1955 mansion is the Gamble House, a 1908 Arts and Crafts landmark at 4 Westmoreland Place. It\u2019s a museum now, with guided tours.', links: [['Tours', 'https://gamblehouse.org']], moment: null },
+  { id: 'la-hill-valley-high', group: 'la', name: 'Whittier High School', film: 'Back to the Future (1985) · Whittier', lat: 33.97918, lng: -118.04409, reveal: 15, status: 'school', glyph: '🎸',
+    text: 'Hill Valley High, inside and out, is Whittier High School at 12417 East Philadelphia Street. It\u2019s a working school, so please look from the street.', links: [], moment: null },
+  { id: 'la-bushnell', group: 'la', name: 'Bushnell Avenue', film: 'Back to the Future (1985) · South Pasadena', lat: 34.10621, lng: -118.14131, reveal: 16, status: 'private', glyph: '🍁',
+    text: 'Three 1955 houses on one South Pasadena street: George McFly\u2019s at 1711, Lorraine\u2019s at 1727, and Biff\u2019s from Part II at 1809. All private homes.', links: [], moment: null },
+  { id: 'la-insidious-1', group: 'la', name: 'The First Lambert House', film: 'Insidious (2010) · Victoria Park, Los Angeles', lat: 34.04674, lng: -118.33048, reveal: 16, status: 'private', glyph: '🚪',
+    text: 'The Craftsman house at 4350 Victoria Park Drive is where the Lamberts first move in and Dalton falls into his coma. A private home.', links: [], moment: null },
+  { id: 'la-insidious-2', group: 'la', name: 'The Second Lambert House', film: 'Insidious (2010) · Carthay, Los Angeles', lat: 34.05479, lng: -118.36912, reveal: 16, status: 'private', glyph: '🕯️',
+    text: 'The house at 1153 South Point View Street is where the family moves to get away from the haunting. It doesn\u2019t work. A private home.', links: [], moment: null },
+  { id: 'la-el-mio', group: 'la', name: 'The Smith Estate (El Mio)', film: 'Insidious: Chapter 2 (2013) · Highland Park', lat: 34.11472, lng: -118.19194, reveal: 16, status: 'private', glyph: '🏰',
+    text: 'Lorraine Lambert\u2019s house is the Smith Estate, an 1887 Queen Anne Victorian on a Highland Park hilltop at 5905 El Mio Drive; the movie filmed inside and out. Elise\u2019s Craftsman house from Chapters 2 and 3 is nearby at 445 North Avenue 53. Both are private homes.', links: [], moment: null },
+  // ── Woodstock, Illinois ──
+  { id: 'gd-square', group: 'woodstock', name: 'Woodstock Square', film: 'Groundhog Day (1993) · Woodstock, Illinois', lat: 42.31474, lng: -88.44805, reveal: 15, status: 'park', glyph: '🦫',
+    text: 'Woodstock\u2019s town square played Punxsutawney, with Gobbler\u2019s Knob in the park and the Opera House as the Pennsylvanian Hotel. Ned\u2019s Corner, with its plaque, is at Cass and Benton. The Old Courthouse on the square is also where Neal and Del\u2019s car gets towed in Planes, Trains and Automobiles. Woodstock throws Groundhog Days every February, with walking tours.', links: [], moment: null },
+  { id: 'gd-inn', group: 'woodstock', name: 'The Cherry Tree Inn', film: 'Groundhog Day (1993) · Woodstock, Illinois', lat: 42.31005, lng: -88.44455, reveal: 16, status: 'stay', glyph: '⏰',
+    text: 'Phil wakes up here every single morning. It was a private home when the movie was filmed, and now it\u2019s a real bed and breakfast at 344 Fremont Street, a short walk from the square. Every room has a copy of the movie.', links: [['Stay here', 'https://cherrytreeinnbnb.com']], moment: 'groundhog' },
+  // ── Around the country ──
+  { id: 'exorcist', name: 'The MacNeil House and the Exorcist Steps', film: 'The Exorcist (1973) · Georgetown, Washington, D.C.', lat: 38.90570, lng: -77.07025, reveal: 16, status: 'steps', glyph: '🪜',
+    text: 'The MacNeil house is 3600 Prospect Street, right beside the steep stone steps down to M Street. The steps were built in 1895 and became a D.C. landmark in 2015; joggers use them as a workout. The window over the steps was built just for the film. The house is private and fenced.', links: [], moment: null },
+  { id: 'goonies', name: 'The Walsh House', film: 'The Goonies (1985) · Astoria, Oregon', lat: 46.19291, lng: -123.79982, reveal: 16, status: 'private', glyph: '🏴‍☠️',
+    text: 'Mikey\u2019s house sits up a narrow lane at 368 38th Street. Please don\u2019t drive up: park on the neighboring streets (the Uppertown lot at 36th and Duane works) and walk the last two blocks. It\u2019s a private home whose owners welcome fans who are respectful.', links: [], moment: 'coins' },
+  { id: 'money-pit', name: 'Northway', film: 'The Money Pit (1986) · Lattingtown, New York', lat: 40.88755, lng: -73.57389, reveal: 15, status: 'private', glyph: '🔨',
+    text: 'The crumbling mansion Walter and Anna buy for $200,000 is Northway, a 14,000-square-foot house built in 1898. The disasters inside were filmed on a soundstage. The real house fell apart after filming and has since been fully restored. It\u2019s private and sits at the end of a long gated drive, so there\u2019s not much to see from the road.', links: [], moment: null },
+  { id: 'big', name: 'Josh Baskin\u2019s House', film: 'Big (1988) · Cliffside Park, New Jersey', lat: 40.82513, lng: -73.99411, reveal: 16, status: 'private', glyph: '🎹',
+    text: 'Josh lives at 437 Greenmount Avenue and Billy lives right next door at 435. Both look almost exactly as they did in 1988, and their school is around the corner at 440 Oakdene Avenue. Private homes.', links: [], moment: null },
+  { id: 'bill-ted', name: 'Ted\u2019s House', film: 'Bill & Ted\u2019s Excellent Adventure (1989) · Phoenix', lat: 33.52553, lng: -112.04228, reveal: 16, status: 'private', glyph: '🎸',
+    text: 'The movie is set in San Dimas, California, but most of it was filmed around Phoenix. Ted lives with his police-captain dad at 1841 East Berridge Lane; the front has been added onto since. A private home.', links: [], moment: null },
+  { id: 'hocus-pocus', name: 'The Ropes Mansion', film: 'Hocus Pocus (1993) · Salem, Massachusetts', lat: 42.52120, lng: -70.89980, reveal: 16, status: 'museum', glyph: '🕯️',
+    text: 'Allison\u2019s house is the Ropes Mansion, built in 1727, at 318 Essex Street. The Peabody Essex Museum runs it: the garden out back is free to visit every day from dawn to dusk, there are seasonal self-guided tours inside, and every October the front is decorated the way it looked in the movie.', links: [['Visit', 'https://pem.org/historic-houses/ropes-mansion']], moment: null },
+  { id: 'conjuring-nc', name: 'The Conjuring Farmhouse', film: 'The Conjuring (2013) · Currie, North Carolina', lat: 34.42650, lng: -78.14400, reveal: 15, status: 'private', glyph: '🏚️',
+    text: 'The Perron farmhouse on screen is the Keith House at 405 Canetuck Road, by the Black River. Only the outside was filmed here; the inside was rebuilt on a soundstage in Wilmington. A private home.', links: [], moment: null },
+  { id: 'conjuring-ri', name: 'The Old Arnold Estate', film: 'The Conjuring (2013) · Harrisville, Rhode Island', lat: 42.00910, lng: -71.70973, reveal: 15, status: 'tours2', glyph: '🕯️',
+    text: 'The farmhouse that inspired the movie: built in 1736, it\u2019s where the Perron family lived in the 1970s when Ed and Lorraine Warren came to investigate. It\u2019s at 1677 Round Top Road, and its owner offers day tours and overnight stays.', links: [], moment: null },
+  { id: 'chainsaw', name: 'The Texas Chain Saw House', film: 'The Texas Chain Saw Massacre (1974) · Kingsland, Texas', lat: 30.66028, lng: -98.43639, reveal: 15, status: 'restaurant', glyph: '🍽️',
+    text: 'The family\u2019s farmhouse was built in 1909 near Round Rock, where the movie was filmed, and was later moved here to the grounds of the Antlers Hotel. It\u2019s a restaurant now, at 1010 King Court.', links: [], moment: null },
+  { id: 'scream', name: 'Stu\u2019s House', film: 'Scream (1996) · Tomales, California', lat: 38.24217, lng: -122.89913, reveal: 15, status: 'private', glyph: '📞',
+    text: 'The party house from the last act is a real farmhouse up a long country road at 3871 Tomales Petaluma Road. Unlike most movie houses, both the inside and outside were filmed here, and it came back in Scream (2022). A private home that sometimes hosts fan events.', links: [], moment: null },
+  { id: 'haddonfield', name: 'Haddonfield, Illinois', film: 'Halloween (1978) · the town is fictional', lat: 40.5952, lng: -88.8168, reveal: 13, status: 'fiction',
+    text: 'There\u2019s no real Haddonfield in Illinois, so WeatherTV built one, right off I-55. Click around town.', links: [], moment: null },
+];
+
+let _hp = null;
+let _hpMedia = {};
+const _hpQueue = [];   // moments waiting their turn when several spots are found at once   // photos and songs set in Admin ▸ Hidden Places: { [id]: { photo, music } }
+// Each spot's song (from Admin) plays with its moment, or while its card is open, if Hidden Places sound is on
+const _hpSong = { el: null, id: null };
+function _hpMusicPlay(p) {
+  const url = p && (_hpMedia[p.id] || {}).music; if (!url || !_hpSoundOn()) return;
+  if (_hpSong.id === p.id && _hpSong.el && !_hpSong.el.paused) { clearInterval(_hpSong.fade); _hpSong.el.volume = 0.6; return; }
+  _hpMusicStop(true);
+  const a = new Audio(url); a.volume = 0.6; a.loop = false;
+  _hpSong.el = a; _hpSong.id = p.id;
+  a.play().catch(() => {});
+}
+function _hpMusicStop(now) {
+  const a = _hpSong.el; if (!a) return;
+  clearInterval(_hpSong.fade);
+  if (now) { a.pause(); _hpSong.el = null; _hpSong.id = null; return; }
+  _hpSong.fade = setInterval(() => { a.volume = Math.max(0, a.volume - 0.05); if (a.volume <= 0.01) { clearInterval(_hpSong.fade); a.pause(); if (_hpSong.el === a) { _hpSong.el = null; _hpSong.id = null; } } }, 80);
+}
+function _hpCardOpen(id) { const pop = map._popup; return !!(pop && map.hasLayer(pop) && pop._source && pop._source._hpId === id); }
+// Places close together share one "?" until you zoom in to this level
+const HP_GROUPS = {
+  hughes: { name: 'Something is hidden around here', label: 'John Hughes spots', at: [42.105, -87.775], z: 10, done: 'You found every John Hughes spot on the North Shore. Welcome to Shermer, Illinois.' },
+  la: { name: 'Something is hidden around here', label: 'L.A. movie spots', at: [34.12, -118.27], z: 10, done: 'You found every movie spot in Los Angeles. That\u2019s a wrap!' },
+  woodstock: { name: 'Something is hidden around here', label: 'Groundhog Day spots', at: [42.3124, -88.4463], z: 12, done: 'You found Groundhog Day\u2019s Woodstock. See you tomorrow\u2026 and tomorrow.' },
+};
+// A "?" near each place, close but not on it: you still have to look
+function _hpHint(p) {
+  let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const a = (h % 360) * Math.PI / 180, r = p.group ? 0.004 + (h % 5) * 0.0012 : 0.12 + (h % 7) * 0.02;
+  return [p.lat + Math.sin(a) * r, p.lng + Math.cos(a) * r * 1.3];
+}
+function _hpWarningsOnScreen() {
+  try {
+    const b = map.getBounds();
+    return (typeof activeAlertFeatures !== 'undefined' ? activeAlertFeatures : []).some(a => {
+      const ev = a.event || (a.properties && a.properties.event) || '';
+      if (!/warning/i.test(ev) || !a.geometry) return false;
+      const bb = L.geoJSON(a.geometry).getBounds();
+      return bb.isValid() && b.intersects(bb);
+    });
+  } catch (_) { return false; }
+}
+function _hpCard(p) {
+  const links = (p.links || []).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t} →</a>`)
+    .concat(p.status !== 'fiction' ? [`<a href="${_hpSV(p.lat, p.lng)}" target="_blank" rel="noopener">Street View →</a>`] : []).join('');
+  const photo = (_hpMedia[p.id] || {}).photo;
+  const ph = photo ? `<img class="hp-photo" src="${photo}" alt="${p.name}" loading="lazy" onerror="this.remove()">` : '';
+  return `<div class="hp-card">${ph}<div class="hp-film">${p.film}</div><div class="hp-name">${p.name}</div>${HP_BADGE[p.status] || ''}
+    <div class="hp-text">${p.text}</div><div class="hp-links">${links}</div>
+    <div class="hp-acts">${p.moment ? `<button type="button" data-hp-play="${p.id}">▶ Play the moment again</button>` : ''}${p.extra === 'bp' ? `<button type="button" data-hp-bp="1">❤️ The chasers\u2019 tribute to Bill Paxton</button>` : ''}</div></div>`;
+}
+function _hpPinIcon(p) {
+  const glyph = p.glyph || { wakita: '🌪️', 'aunt-meg': '🎐', 'christmas-story': '🎄', poltergeist: '📺', haddonfield: '🎃' }[p.id] || '🎬';
+  return L.divIcon({ className: 'hp-pin', iconSize: [34, 34], iconAnchor: [17, 30], html: `<div class="hp-pin-in">${glyph}</div>` });
+}
+function _hpDraw() {
+  if (!_hp) return;
+  _hp.layer.clearLayers();
+  const found = _hpFound(), z = map.getZoom(), groups = {};
+  for (const p of HIDDEN_PLACES) {
+    if (p.group && z < HP_GROUPS[p.group].z) { (groups[p.group] = groups[p.group] || []).push(p); continue; }
+    if (found.includes(p.id)) {
+      if (p.id === 'haddonfield' && map.getZoom() >= 13) continue;        // the town draws its own map up close
+      const m = L.marker([p.lat, p.lng], { icon: _hpPinIcon(p), title: p.name, riseOnHover: true }).bindPopup(() => _hpCard(p), { className: 'hp-popup', maxWidth: 300 });
+      m._hpId = p.id;
+      m.on('popupopen', () => _hpMusicPlay(p));
+      m.on('popupclose', () => { if (_hpSong.id === p.id && !(_hpStage.cur)) _hpMusicStop(); });
+      _hp.layer.addLayer(m);
+    } else {
+      const ll = _hpHint(p);
+      const q = L.marker(ll, { title: 'Something is hidden near here', icon: L.divIcon({ className: 'hp-q', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div class="hp-q-in">?</div>' }) });
+      q.on('click', () => map.flyTo(ll, Math.max(map.getZoom() + 2, 10), { duration: 1.2 }));
+      _hp.layer.addLayer(q);
+    }
+  }
+  for (const g in groups) {
+    const G = HP_GROUPS[g], n = groups[g].filter(p => found.includes(p.id)).length, all = n === groups[g].length;
+    const m = L.marker(G.at, { title: G.name, icon: L.divIcon({ className: 'hp-q', iconSize: [30, 30], iconAnchor: [15, 15],
+      html: `<div class="hp-q-in${all ? ' done' : ''}">${all ? '★' : '?'}</div>${n ? `<div class="hp-q-n">${n}/${groups[g].length}</div>` : ''}` }) });
+    m.on('click', () => map.flyTo(G.at, G.z + 1, { duration: 1.4 }));
+    _hp.layer.addLayer(m);
+  }
+  _hpLegend();
+}
+function _hpCheck() {
+  if (!_hp) return;
+  const found = _hpFound(), b = map.getBounds(), z = map.getZoom(); let played = false;
+  for (const p of HIDDEN_PLACES) {
+    if (found.includes(p.id) || z < p.reveal || !b.contains([p.lat, p.lng])) continue;
+    found.push(p.id); _hpSave(found);
+    _hpDraw();
+    const gp = p.group && HIDDEN_PLACES.filter(x => x.group === p.group);
+    if (gp && gp.every(x => found.includes(x.id))) _hpToast(`🏆 ${HP_GROUPS[p.group].done}`, `${found.length} of ${HIDDEN_PLACES.length} hidden places`);
+    else _hpToast(`🎬 Found: ${p.name}`, gp ? `${gp.filter(x => found.includes(x.id)).length} of ${gp.length} ${HP_GROUPS[p.group].label} · ${found.length} of ${HIDDEN_PLACES.length} in all` : `${found.length} of ${HIDDEN_PLACES.length} hidden places`);
+    if (p.moment) { if (!played && !_hpStage.cur) { played = true; _hpMoment(p.moment, p); } else _hpQueue.push(p); }
+  }
+}
+function _hpLegend() {
+  const el = _seasonLegendBox('hidden-places'); if (!el) return;
+  const n = _hpFound().length;
+  el.innerHTML = _legTitle('🎬 Hidden Places')
+    + `<div class="leg-row"><b>Found ${n} of ${HIDDEN_PLACES.length}</b></div>`
+    + _legNote(n < HIDDEN_PLACES.length ? 'Each <b>?</b> has something hidden near it. Zoom in close to find it.' : 'You found them all. More are on the way.')
+    + `<div class="sn-btns"><button type="button" data-hp-sound>${_hpSoundOn() ? '🔊 Sound on' : '🔇 Sound off'}</button></div>`;
+  el.querySelector('[data-hp-sound]').onclick = () => { try { localStorage.setItem(HP_KEY_SOUND, _hpSoundOn() ? 'off' : 'on'); } catch (_) {} if (!_hpSoundOn()) _hpMusicStop(true); _hpLegend(); };
+  _seasonLegendVisibility();
+}
+function _hpToast(t, sub) {
+  document.querySelectorAll('.hp-toast').forEach(t => t.remove());
+  const el = document.createElement('div'); el.className = 'hp-toast';
+  el.innerHTML = `<b>${t}</b>${sub ? `<span>${sub}</span>` : ''}`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 500); }, 3800);
+}
+
+// ── Moments ──
+// One full-map stage at a time; it never blocks the map for long and any tap ends it early.
+function _hpStage(ms) {
+  if (_hpStage.cur) _hpStage.cur.end();
+  const host = map.getContainer(), st = document.createElement('div'); st.className = 'hp-stage';
+  host.appendChild(st);
+  let done = false;
+  const end = () => { if (done) return; done = true; st.classList.add('out'); setTimeout(() => st.remove(), 600); if (_hpStage.cur === api) _hpStage.cur = null; (api.onEnd || (() => {}))(); };
+  const api = { el: st, end, onEnd: null };
+  st.addEventListener('pointerdown', end);
+  api.timer = setTimeout(end, ms);
+  _hpStage.cur = api;
+  return api;
+}
+function _hpCaption(st, html) { const c = document.createElement('div'); c.className = 'hp-cap'; c.innerHTML = html; st.el.appendChild(c); return c; }
+function _hpAudio() {
+  if (!_hpSoundOn()) return null;
+  try { _hpAudio.ctx = _hpAudio.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (_hpAudio.ctx.state === 'suspended') _hpAudio.ctx.resume(); return _hpAudio.ctx.state === 'running' ? _hpAudio.ctx : null; } catch (_) { return null; }
+}
+function _hpMoment(kind, p) {
+  if (_hpWarningsOnScreen()) { _hpToast('Moment saved for later', 'There\u2019s an active warning on screen. Play it from the pin any time.'); return; }
+  _hpMusicPlay(p);
+  ({ static: _hpStatic, snow: _hpSnow, cow: _hpCow, chimes: _hpChimes, sleep: _hpSleep, eyes: _hpEyes, fog: _hpFog, groundhog: _hpGroundhog, coins: _hpCoins, stars: _hpStars, mph: _hpMph, firebell: _hpFirebell, clink: _hpClink, pumpkins: _hpPumpkins, leaves: _hpLeaves, lights: _hpLights, rings: _hpRings, clock: _hpClock, tower: _hpTower, candles: _hpCandles })[kind](p);
+  const cur = _hpStage.cur;
+  if (cur && p) { const prev = cur.onEnd; cur.onEnd = () => { if (prev) prev(); if (_hpSong.id === p.id && !_hpCardOpen(p.id)) _hpMusicStop();
+    const next = _hpQueue.shift(); if (next) setTimeout(() => { if (_hp && !_hpStage.cur) _hpMoment(next.moment, next); }, 900); }; }
+}
+// Poltergeist: the radar dissolves into TV static, a hiss builds, then "They're here."
+function _hpStatic() {
+  const st = _hpStage(5200), cv = document.createElement('canvas'); cv.className = 'hp-noise'; cv.width = 360; cv.height = 210; st.el.appendChild(cv);
+  const cx = cv.getContext('2d'), img = cx.createImageData(360, 210); let raf;
+  const tick = () => { const d = img.data; for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } cx.putImageData(img, 0, 0); raf = requestAnimationFrame(tick); };
+  tick();
+  const ac = _hpAudio(); let src, g;
+  if (ac) {
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    src = ac.createBufferSource(); src.buffer = buf; src.loop = true; g = ac.createGain(); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3000; f.Q.value = 0.6;
+    g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(0.12, ac.currentTime + 1.5); g.gain.linearRampToValueAtTime(0, ac.currentTime + 5);
+    src.connect(f).connect(g).connect(ac.destination); src.start();
+  }
+  setTimeout(() => _hpCaption(st, '<span class="hp-mono">They\u2019re here.</span>'), 2300);
+  st.onEnd = () => { cancelAnimationFrame(raf); try { src && src.stop(); } catch (_) {} };
+}
+// A Christmas Story: snow over Cleveland and a warm glow from the front window
+function _hpSnow(p) {
+  const st = _hpStage(7000), cv = document.createElement('canvas'); cv.className = 'hp-full'; st.el.appendChild(cv);
+  const host = map.getContainer(), W = cv.width = host.clientWidth, H = cv.height = host.clientHeight, cx = cv.getContext('2d');
+  const flakes = Array.from({ length: Math.min(220, Math.round(W * H / 4500)) }, () => ({ x: Math.random() * W, y: Math.random() * H - H, r: 1 + Math.random() * 2.6, s: 30 + Math.random() * 60, w: Math.random() * 6.28 }));
+  let raf, last = performance.now();
+  const tick = (t) => {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t; cx.clearRect(0, 0, W, H);
+    const pt = map.latLngToContainerPoint([p.lat, p.lng]), gl = cx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, 90);
+    gl.addColorStop(0, 'rgba(255,190,90,.55)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); cx.fillStyle = gl; cx.beginPath(); cx.arc(pt.x, pt.y, 90, 0, 7); cx.fill();
+    cx.fillStyle = 'rgba(255,255,255,.9)';
+    for (const f of flakes) { f.y += f.s * dt; f.w += dt; f.x += Math.sin(f.w) * 12 * dt; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 7); cx.fill(); }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  setTimeout(() => _hpCaption(st, '\u201CIt\u2019s a major award!\u201D'), 1800);
+  st.onEnd = () => cancelAnimationFrame(raf);
+}
+// Twister: a cow (ours) caught in a debris swirl crosses the radar
+const HP_COW = `<svg viewBox="0 0 120 80" width="120" height="80"><g stroke="#222" stroke-width="2.5" stroke-linejoin="round">
+<path d="M22 30 Q20 14 40 14 L84 14 Q100 14 100 30 L100 46 Q100 58 86 58 L36 58 Q22 58 22 46 Z" fill="#fff"/>
+<path d="M44 16 Q54 22 50 34 Q42 40 36 30 Q34 20 44 16Z M70 36 Q80 30 88 38 Q86 50 76 50 Q66 46 70 36Z" fill="#222" stroke="none"/>
+<path d="M100 26 Q114 22 116 34 Q118 46 106 48 L100 46Z" fill="#fff"/><ellipse cx="111" cy="42" rx="7" ry="5" fill="#f4a6b6"/>
+<path d="M104 24 L100 16 M110 24 L113 16" fill="none"/><circle cx="106" cy="31" r="2" fill="#222" stroke="none"/>
+<path d="M32 58 L30 74 M46 58 L46 74 M74 58 L76 74 M88 58 L90 74" fill="none"/><path d="M22 34 Q10 36 8 50" fill="none"/></g></svg>`;
+function _hpCow() {
+  const st = _hpStage(6000), host = map.getContainer(), W = host.clientWidth, H = host.clientHeight;
+  const cv = document.createElement('canvas'); cv.className = 'hp-full'; cv.width = W; cv.height = H; st.el.appendChild(cv);
+  const cow = document.createElement('div'); cow.className = 'hp-cow'; cow.innerHTML = HP_COW; st.el.appendChild(cow);
+  const cx = cv.getContext('2d'), bits = Array.from({ length: 60 }, () => ({ a: Math.random() * 6.28, r: 30 + Math.random() * 120, s: 1.5 + Math.random() * 2, z: 2 + Math.random() * 4 }));
+  const t0 = performance.now(); let raf;
+  const tick = (t) => {
+    const u = (t - t0) / 5200; if (u > 1.05) { st.end(); return; }
+    const x = -140 + u * (W + 280), y = H * (0.62 - 0.25 * Math.sin(u * Math.PI)) + Math.sin(u * 14) * 18;
+    cow.style.transform = `translate(${x - 60}px, ${y - 40}px) rotate(${u * 1440}deg) scale(${0.8 + 0.4 * Math.sin(u * Math.PI)})`;
+    cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(120,100,80,.75)';
+    for (const b of bits) { b.a += b.s * 0.05; const bx = x + Math.cos(b.a) * b.r, by = y + Math.sin(b.a) * b.r * 0.45 - b.r * 0.3; cx.fillRect(bx, by, b.z, b.z); }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  setTimeout(() => _hpCaption(st, '\u201CWe\u2019ve got cows.\u201D'), 1500);
+  st.onEnd = () => cancelAnimationFrame(raf);
+}
+// ── East Coast moments ──
+// Amityville: two quarter-moon windows glow open in the dark
+function _hpEyes() {
+  const { st, cx, W, H } = _hpCanvasStage(6000), X = W / 2, Y = H * 0.42, R = Math.min(W, H) * 0.16;
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H); cx.fillStyle = `rgba(0,0,0,${Math.min(0.85, t * 0.6)})`; cx.fillRect(0, 0, W, H);
+    const o = Math.max(0, Math.min(1, (t - 1) / 1.5)), fl = 0.85 + Math.sin(t * 9) * 0.08 + Math.sin(t * 23) * 0.05;
+    for (const s of [-1, 1]) {
+      const cxp = X + s * R * 1.15;
+      cx.save(); cx.translate(cxp, Y); cx.scale(s, 1);                   // mirrored: the round side faces outward
+      const g = cx.createRadialGradient(-R * 0.2, R * 0.2, 0, -R * 0.2, R * 0.2, R * 1.4);
+      g.addColorStop(0, `rgba(255,190,80,${o * fl})`); g.addColorStop(1, `rgba(200,80,10,${o * fl * 0.8})`);
+      cx.fillStyle = g; cx.beginPath(); cx.moveTo(-R * 0.5, R * 0.5); cx.arc(-R * 0.5, R * 0.5, R, -Math.PI / 2, 0); cx.closePath(); cx.fill();
+      cx.strokeStyle = `rgba(30,15,5,${o})`; cx.lineWidth = 3;
+      for (const a of [0.35, 0.75, 1.15]) { cx.beginPath(); cx.moveTo(-R * 0.5, R * 0.5); cx.lineTo(-R * 0.5 + Math.sin(a) * R, R * 0.5 - Math.cos(a) * R); cx.stroke(); }
+      cx.restore();
+    }
+  });
+  const ac = _hpAudio();
+  if (ac) { const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 55; o2.frequency.value = 58; o.type = o2.type = 'sawtooth';
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+    g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(0.08, ac.currentTime + 2); g.gain.linearRampToValueAtTime(0, ac.currentTime + 5.5);
+    o.connect(f); o2.connect(f); f.connect(g).connect(ac.destination); o.start(); o2.start(); o.stop(ac.currentTime + 5.6); o2.stop(ac.currentTime + 5.6); }
+  setTimeout(() => _hpCaption(st, '\u201CGet out!\u201D'), 2900);
+}
+// Ghostbusters firehouse: the alarm bell rings and red lights sweep the map
+function _hpFirebell() {
+  const { st, cx, W, H } = _hpCanvasStage(5500);
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    for (const [ox, ph] of [[0.25, 0], [0.75, Math.PI]]) {
+      const a = t * 4 + ph, x = W * ox, y = H * 0.12, g = cx.createRadialGradient(x, y, 0, x, y, W * 0.9);
+      g.addColorStop(0, 'rgba(255,40,30,.45)'); g.addColorStop(1, 'rgba(255,40,30,0)'); cx.fillStyle = g;
+      cx.beginPath(); cx.moveTo(x, y); cx.arc(x, y, W * 0.9, a - 0.25, a + 0.25); cx.closePath(); cx.fill();
+      cx.fillStyle = Math.sin(a * 2) > 0 ? '#ff3b30' : '#7a0d08'; cx.beginPath(); cx.arc(x, y, 12, 0, 7); cx.fill();
+    }
+  });
+  const ac = _hpAudio();
+  if (ac) for (let i = 0; i < 8; i++) {
+    const t0 = ac.currentTime + 0.2 + i * 0.32 + (i > 3 ? 0.5 : 0);
+    for (const [f, v] of [[880, 0.06], [2160, 0.025], [3520, 0.012]]) { const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(v, t0); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.9); o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 1); }
+  }
+  setTimeout(() => _hpCaption(st, 'A working New York firehouse since 1903.'), 1600);
+}
+// Cheers: two mugs meet in the middle and clink
+function _hpClink() {
+  const { st, cx, W, H } = _hpCanvasStage(5500), Y = H * 0.45, M = Math.min(W, H) * 0.13;
+  const bub = Array.from({ length: 30 }, () => ({ x: (Math.random() - .5) * M * 1.4, y: Math.random() * M * 1.5, s: 20 + Math.random() * 40, r: 1 + Math.random() * 2.5 }));
+  const mug = (x, tilt, flip) => {
+    cx.save(); cx.translate(x, Y); cx.rotate(tilt); cx.scale(flip, 1);
+    cx.fillStyle = 'rgba(255,190,60,.92)'; cx.fillRect(-M * 0.55, -M * 0.6, M * 1.1, M * 1.5);
+    cx.fillStyle = '#fffaf0'; cx.beginPath(); cx.ellipse(0, -M * 0.62, M * 0.62, M * 0.2, 0, 0, 7); cx.fill();
+    for (const [dx, r] of [[-0.35, 0.22], [0.05, 0.26], [0.4, 0.2]]) { cx.beginPath(); cx.arc(dx * M, -M * 0.72, r * M, 0, 7); cx.fill(); }
+    cx.strokeStyle = 'rgba(255,255,255,.75)'; cx.lineWidth = M * 0.08; cx.strokeRect(-M * 0.55, -M * 0.6, M * 1.1, M * 1.5);
+    cx.beginPath(); cx.arc(M * 0.7, M * 0.15, M * 0.32, -1.3, 1.3); cx.stroke();
+    cx.restore();
+  };
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    const u = Math.min(1, t / 1.1), e = 1 - Math.pow(1 - u, 3), gap = (1 - e) * W * 0.35 + M * 0.62, hit = t > 1.1 && t < 1.35;
+    mug(W / 2 - gap, (hit ? -0.25 : -0.12) * e, -1); mug(W / 2 + gap, (hit ? 0.25 : 0.12) * e, 1);
+    if (t > 1.1) { cx.fillStyle = 'rgba(255,255,255,.8)';
+      for (const b of bub) { const by = Y - M * 0.8 - b.y - (t - 1.1) * b.s; cx.beginPath(); cx.arc(W / 2 + b.x * (1 + (t - 1.1)), by, b.r, 0, 7); cx.fill(); } }
+  });
+  setTimeout(() => { const ac = _hpAudio(); if (!ac) return; for (const [f, v] of [[2600, 0.05], [3900, 0.03], [5200, 0.015]]) { const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = f; g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0005, ac.currentTime + 0.6); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.7); } }, 1100);
+  setTimeout(() => _hpCaption(st, 'Cheers!'), 1300);
+}
+// Crystal Lake: fog drifts over the water, an empty canoe floats by, then something splashes
+function _hpFog() {
+  const { st, cx, W, H } = _hpCanvasStage(7500), Y = H * 0.6;
+  const puffs = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Y - 60 + Math.random() * 140, r: 80 + Math.random() * 140, v: 8 + Math.random() * 18 }));
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    const g = cx.createLinearGradient(0, Y - 40, 0, H); g.addColorStop(0, 'rgba(20,40,55,.0)'); g.addColorStop(0.15, 'rgba(20,40,55,.75)'); g.addColorStop(1, 'rgba(8,18,26,.9)');
+    cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(0, 0, W, H); cx.fillStyle = g; cx.fillRect(0, Y - 40, W, H - Y + 40);
+    const cxp = W * 0.15 + t * W * 0.05, bob = Math.sin(t * 1.6) * 3;
+    cx.fillStyle = '#5a3a22'; cx.beginPath(); cx.moveTo(cxp - 60, Y + bob); cx.quadraticCurveTo(cxp, Y + 22 + bob, cxp + 60, Y + bob); cx.quadraticCurveTo(cxp, Y + 8 + bob, cxp - 60, Y + bob); cx.fill();
+    if (t > 4.6) { const u = t - 4.6;
+      for (let k = 0; k < 3; k++) { const r = (u * 90 + k * 25); if (r < 0) continue; cx.strokeStyle = `rgba(200,220,235,${Math.max(0, 0.7 - u * 0.25 - k * 0.15)})`; cx.lineWidth = 2;
+        cx.beginPath(); cx.ellipse(W * 0.62, Y + 30, r, r * 0.22, 0, 0, 7); cx.stroke(); }
+      if (u < 0.5) { cx.fillStyle = 'rgba(220,235,245,.8)'; for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI; cx.beginPath(); cx.arc(W * 0.62 + Math.cos(a) * 30 * (1 + u * 3), Y + 30 - Math.sin(a) * 60 * u * (1 - u), 3, 0, 7); cx.fill(); } }
+    }
+    for (const p of puffs) { p.x += p.v / 60; if (p.x - p.r > W) p.x = -p.r;
+      const f = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); f.addColorStop(0, 'rgba(210,225,235,.22)'); f.addColorStop(1, 'rgba(210,225,235,0)'); cx.fillStyle = f; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 7); cx.fill(); }
+  });
+  const ac = _hpAudio();
+  if (ac) setTimeout(() => { const len = ac.sampleRate * 1.5, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.25));
+    const s2 = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s2.buffer = buf; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.35;
+    s2.connect(f).connect(g).connect(ac.destination); s2.start(); }, 4600);
+  setTimeout(() => _hpCaption(st, 'Camp Crystal Lake. Population: you.'), 1600);
+}
+// Back to the Future: a speedometer climbs to 88, a flash, and two fire trails streak across the map
+function _hpMph() {
+  const { st, cx, W, H } = _hpCanvasStage(6000);
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    const v = Math.min(88, Math.floor(t < 2.4 ? 88 * Math.pow(t / 2.4, 1.6) : 88));
+    if (t < 2.7) {
+      cx.fillStyle = 'rgba(0,0,0,.6)'; cx.fillRect(W / 2 - 120, H * 0.38 - 60, 240, 120);
+      cx.fillStyle = v >= 88 ? '#ff4d2e' : '#ffb347'; cx.font = "700 86px 'Courier New',monospace"; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(String(v).padStart(2, '0'), W / 2 - 18, H * 0.38); cx.font = "700 22px 'Barlow Condensed',sans-serif"; cx.fillText('MPH', W / 2 + 80, H * 0.38 + 20);
+    }
+    if (t >= 2.6 && t < 2.9) { cx.fillStyle = `rgba(200,230,255,${1 - (t - 2.6) / 0.3})`; cx.fillRect(0, 0, W, H); }
+    if (t >= 2.6) {
+      const u = Math.min(1, (t - 2.6) / 0.35), fade = Math.max(0, 1 - (t - 3.2) / 2.5);
+      for (const dy of [-26, 26]) {
+        const y = H * 0.62 + dy, x1 = W * u;
+        for (let x = 0; x < x1; x += 6) {
+          const fl = Math.random(); cx.fillStyle = `rgba(255,${120 + fl * 110 | 0},20,${fade * (0.5 + fl * 0.5)})`;
+          cx.beginPath(); cx.ellipse(x, y - fl * 10, 5, 6 + fl * 14, 0, 0, 7); cx.fill();
+        }
+      }
+    }
+  });
+  setTimeout(() => _hpCaption(st, 'Lyon Estates, 1985.'), 3100);
+}
+// Groundhog Day: the clock radio flips from 5:59 to 6:00... and then it does it again
+function _hpGroundhog() {
+  const { st, cx, W, H } = _hpCanvasStage(7200), X = W / 2, Y = H * 0.4;
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(0,0,0,.55)'; cx.fillRect(0, 0, W, H);
+    const k = Math.floor(t / 2), u = t - k * 2, six = u > 1.2 && k < 3;
+    cx.fillStyle = '#2b1d14'; cx.fillRect(X - 170, Y - 70, 340, 140);
+    cx.fillStyle = '#120b07'; cx.fillRect(X - 140, Y - 48, 280, 96);
+    cx.fillStyle = '#ff3b1f'; cx.shadowColor = '#ff3b1f'; cx.shadowBlur = 14; cx.font = "700 78px 'Courier New',monospace"; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText(six ? '6:00' : '5:59', X, Y + 4); cx.shadowBlur = 0;
+    if (six) { cx.font = "700 14px sans-serif"; cx.fillText('AM', X + 118, Y - 30); }
+  });
+  const ac = _hpAudio();
+  if (ac) for (let k = 0; k < 3; k++) { const t0 = ac.currentTime + 1.2 + k * 2;
+    for (let i = 0; i < 4; i++) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 1500;
+      g.gain.setValueAtTime(0.03, t0 + i * 0.16); g.gain.setValueAtTime(0, t0 + i * 0.16 + 0.08); o.connect(g).connect(ac.destination); o.start(t0 + i * 0.16); o.stop(t0 + i * 0.16 + 0.1); } }
+  setTimeout(() => _hpCaption(st, '\u201COkay, campers, rise and shine!\u201D'), 1400);
+}
+// The Goonies: pirate gold spills down the map
+function _hpCoins() {
+  const { st, cx, W, H } = _hpCanvasStage(6000);
+  const cs = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: -Math.random() * H * 1.2, v: 0, r: 8 + Math.random() * 6, s: Math.random() * 6, w: 3 + Math.random() * 6, b: 0 }));
+  let last = 0;
+  _hpLoop(st, (t) => {
+    const dt = Math.min(.05, t - last); last = t; cx.clearRect(0, 0, W, H);
+    for (const c of cs) {
+      c.v += 700 * dt; c.y += c.v * dt; c.s += c.w * dt;
+      if (c.y > H - 14 && c.v > 0 && c.b < 2) { c.y = H - 14; c.v *= -0.35; c.b++; }
+      const sx = Math.abs(Math.cos(c.s));
+      cx.fillStyle = '#d4a017'; cx.beginPath(); cx.ellipse(c.x, c.y, c.r * (0.25 + 0.75 * sx), c.r, 0, 0, 7); cx.fill();
+      cx.fillStyle = '#ffe27a'; cx.beginPath(); cx.ellipse(c.x - c.r * 0.2 * sx, c.y - c.r * 0.2, c.r * 0.45 * (0.25 + 0.75 * sx), c.r * 0.45, 0, 0, 7); cx.fill();
+    }
+  });
+  _hpBells([1568, 2093, 1760, 2349, 1976, 2637, 2093], 0.12, 0.025);
+  setTimeout(() => _hpCaption(st, '\u201CHey, you guys!\u201D'), 1200);
+}
+// E.T.: the sky over Tujunga fills with stars, and one light climbs away into it
+function _hpStars() {
+  const { st, cx, W, H } = _hpCanvasStage(7000);
+  const ss = Array.from({ length: 160 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.85, r: Math.random() * 1.6 + 0.3, p: Math.random() * 6 }));
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `rgba(5,8,30,${Math.min(0.9, t * 0.5)})`); g.addColorStop(1, `rgba(20,25,60,${Math.min(0.7, t * 0.4)})`);
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    for (const s of ss) { const a = Math.min(1, t * 0.6) * (0.5 + 0.5 * Math.sin(t * 2 + s.p)); cx.fillStyle = `rgba(255,255,240,${a})`; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 7); cx.fill(); }
+    if (t > 2) { const u = (t - 2) / 4, x = W * (0.3 + u * 0.4), y = H * (0.85 - u * 0.8);
+      const gl = cx.createRadialGradient(x, y, 0, x, y, 40); gl.addColorStop(0, 'rgba(255,220,180,.95)'); gl.addColorStop(1, 'rgba(255,160,90,0)');
+      cx.fillStyle = gl; cx.beginPath(); cx.arc(x, y, 40, 0, 7); cx.fill(); }
+  });
+  setTimeout(() => _hpCaption(st, '\u201CE.T. phone home.\u201D'), 2400);
+}
+// ── L.A. horror moments ──
+// Elm Street: the screen gets heavy, blinks, nods off, and snaps back awake
+function _hpSleep() {
+  const { st, cx, W, H } = _hpCanvasStage(6500);
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    let lid = 0;                                         // 0 = eyes open, 1 = shut
+    if (t < 3.6) lid = Math.max(0, Math.sin(t * Math.PI * (0.9 + t * 0.35))) * Math.min(1, 0.35 + t * 0.2);
+    else if (t < 4.6) lid = 1;                           // asleep
+    else lid = Math.max(0, 1 - (t - 4.6) * 6);           // jolt awake
+    const h = lid * H / 2;
+    cx.fillStyle = '#000'; cx.fillRect(0, 0, W, h); cx.fillRect(0, H - h, W, h);
+    if (t > 4.6 && t < 4.9) { cx.fillStyle = 'rgba(200,0,0,.25)'; cx.fillRect(0, 0, W, H); }
+  });
+  setTimeout(() => _hpCaption(st, 'Whatever you do\u2026 don\u2019t fall asleep.'), 4700);
+}
+// Halloween houses: jack-o\u2019-lanterns flicker on along the street
+function _hpPumpkins() {
+  const { st, cx, W, H } = _hpCanvasStage(6500), n = Math.max(5, Math.min(9, Math.floor(W / 140)));
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(0,0,0,.4)'; cx.fillRect(0, 0, W, H);
+    for (let i = 0; i < n; i++) {
+      const x = W * (i + 0.5) / n, y = H * 0.62 + (i % 2) * 22, r = 34, on = t > 0.4 + i * 0.35;
+      const fl = on ? 0.75 + Math.sin(t * 13 + i * 2) * 0.12 + Math.sin(t * 29 + i) * 0.08 : 0;
+      cx.fillStyle = '#c85a12'; cx.beginPath(); cx.ellipse(x, y, r * 1.15, r, 0, 0, 7); cx.fill();
+      cx.strokeStyle = '#8a3a08'; cx.lineWidth = 2; for (const k of [-0.5, 0, 0.5]) { cx.beginPath(); cx.ellipse(x + k * r * 0.9, y, r * 0.35, r * 0.98, 0, 0, 7); cx.stroke(); }
+      cx.fillStyle = '#4a6b1f'; cx.fillRect(x - 4, y - r - 10, 8, 12);
+      cx.fillStyle = on ? `rgba(255,${180 + fl * 60 | 0},60,${fl})` : '#2a1205';
+      cx.beginPath(); cx.moveTo(x - 18, y - 8); cx.lineTo(x - 8, y - 8); cx.lineTo(x - 13, y - 18); cx.fill();
+      cx.beginPath(); cx.moveTo(x + 18, y - 8); cx.lineTo(x + 8, y - 8); cx.lineTo(x + 13, y - 18); cx.fill();
+      cx.beginPath(); cx.moveTo(x - 20, y + 6); for (let k = 0; k <= 8; k++) cx.lineTo(x - 20 + k * 5, y + 6 + (k % 2 ? 7 : 0)); cx.lineTo(x + 20, y + 16); cx.quadraticCurveTo(x, y + 26, x - 20, y + 16); cx.fill();
+      if (on) { const g = cx.createRadialGradient(x, y, 0, x, y, r * 2.6); g.addColorStop(0, `rgba(255,150,40,${0.28 * fl})`); g.addColorStop(1, 'rgba(255,150,40,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r * 2.6, 0, 7); cx.fill(); }
+    }
+  });
+  setTimeout(() => _hpCaption(st, 'Two babysitters. One street. Halloween night.'), 2600);
+}
+// Myers house: autumn leaves blow across the map
+function _hpLeaves() {
+  const { st, cx, W, H } = _hpCanvasStage(6500), cols = ['#b5541c', '#d98b2b', '#8c3b12', '#c9a227', '#7a2e0e'];
+  const L2 = Array.from({ length: 60 }, () => ({ x: -Math.random() * W, y: Math.random() * H, s: 140 + Math.random() * 160, a: Math.random() * 6, w: (Math.random() - .5) * 5, z: 8 + Math.random() * 10, c: cols[Math.random() * 5 | 0], ph: Math.random() * 6 }));
+  let last = 0;
+  _hpLoop(st, (t) => {
+    const dt = Math.min(.05, t - last); last = t; cx.clearRect(0, 0, W, H);
+    for (const l of L2) {
+      l.x += l.s * dt; l.y += Math.sin(t * 2 + l.ph) * 40 * dt + 18 * dt; l.a += l.w * dt;
+      cx.save(); cx.translate(l.x, l.y); cx.rotate(l.a); cx.scale(1, 0.55 + 0.45 * Math.abs(Math.sin(t * 3 + l.ph)));
+      cx.fillStyle = l.c; cx.beginPath(); cx.moveTo(0, -l.z); cx.quadraticCurveTo(l.z * 0.8, 0, 0, l.z); cx.quadraticCurveTo(-l.z * 0.8, 0, 0, -l.z); cx.fill();
+      cx.strokeStyle = 'rgba(0,0,0,.35)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(0, -l.z); cx.lineTo(0, l.z * 1.2); cx.stroke(); cx.restore();
+    }
+  });
+  const ac = _hpAudio();
+  if (ac) { const len = ac.sampleRate * 5, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); let b = 0;
+    for (let i = 0; i < len; i++) { b = 0.98 * b + 0.02 * (Math.random() * 2 - 1); d[i] = b * 6; }
+    const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(0.25, ac.currentTime + 1.5); g.gain.linearRampToValueAtTime(0, ac.currentTime + 5);
+    src.connect(g).connect(ac.destination); src.start(); }
+  setTimeout(() => _hpCaption(st, 'Haddonfield, Illinois. Halloween night, 1963.'), 1800);
+}
+// ── John Hughes moments ──
+function _hpCanvasStage(ms) {
+  const st = _hpStage(ms), host = map.getContainer(), W = host.clientWidth, H = host.clientHeight;
+  const cv = document.createElement('canvas'); cv.className = 'hp-full'; cv.width = W; cv.height = H; st.el.appendChild(cv);
+  return { st, cx: cv.getContext('2d'), W, H };
+}
+function _hpLoop(st, draw) {
+  const t0 = performance.now(); let raf;
+  const tick = (t) => { draw((t - t0) / 1000); raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick); st.onEnd = () => cancelAnimationFrame(raf);
+}
+function _hpBells(notes, gap, vol) {
+  const ac = _hpAudio(); if (!ac) return;
+  notes.forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + 0.2 + i * gap;
+    o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.2);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 1.3); });
+}
+// Home Alone: strings of Christmas lights swag across the top of the map and blink on, with snow
+function _hpLights(p) {
+  const { st, cx, W, H } = _hpCanvasStage(7000), cols = ['#ff3b30', '#34c759', '#ffcc00', '#0a84ff', '#ff9f0a'];
+  const flakes = Array.from({ length: 120 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2, s: 25 + Math.random() * 45 }));
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    for (let row = 0; row < 2; row++) {
+      const y0 = 30 + row * 46, sag = 34;
+      cx.strokeStyle = '#1d3b22'; cx.lineWidth = 2; cx.beginPath();
+      for (let x = 0; x <= W; x += 8) { const u = (x % 260) / 260; cx.lineTo(x, y0 + Math.sin(u * Math.PI) * sag); } cx.stroke();
+      for (let x = 13 + row * 20, i = 0; x < W; x += 40, i++) {
+        const u = (x % 260) / 260, y = y0 + Math.sin(u * Math.PI) * sag + 6, on = t * 4 > i * 0.25 + row && ((Math.floor(t * 2.5) + i) % 4 !== 0);
+        cx.fillStyle = on ? cols[i % 5] : '#333'; cx.shadowColor = cols[i % 5]; cx.shadowBlur = on ? 14 : 0;
+        cx.beginPath(); cx.ellipse(x, y, 4.5, 7, 0, 0, 7); cx.fill(); cx.shadowBlur = 0;
+      }
+    }
+    cx.fillStyle = 'rgba(255,255,255,.85)';
+    for (const f of flakes) { f.y = (f.y + f.s / 60) % H; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 7); cx.fill(); }
+  });
+  _hpBells([659, 659, 659, 659, 659, 659, 659, 784, 523, 587, 659], 0.22, 0.04);
+  setTimeout(() => _hpCaption(st, '\u201CMerry Christmas, ya filthy animal.\u201D'), 1800);
+}
+// Planes, Trains and Automobiles: Del's shower curtain rings come raining down
+function _hpRings() {
+  const { st, cx, W, H } = _hpCanvasStage(6500);
+  const rings = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 0, r: 9 + Math.random() * 6, a: Math.random() * 6.3, w: (Math.random() - .5) * 6, b: 0 }));
+  let last = 0;
+  _hpLoop(st, (t) => {
+    const dt = Math.min(.05, t - last); last = t; cx.clearRect(0, 0, W, H); cx.lineWidth = 3;
+    for (const r of rings) {
+      r.v += 600 * dt; r.y += r.v * dt; r.a += r.w * dt;
+      if (r.y > H - 20 && r.v > 0 && r.b < 2) { r.y = H - 20; r.v *= -0.45; r.b++; }
+      cx.strokeStyle = '#d6dbe3'; cx.beginPath(); cx.ellipse(r.x, r.y, r.r, r.r * 0.9, r.a, 0.5, 6.0); cx.stroke();
+      cx.strokeStyle = '#8a93a3'; cx.beginPath(); cx.arc(r.x + Math.cos(r.a) * r.r, r.y + Math.sin(r.a) * r.r, 2, 0, 7); cx.stroke();
+    }
+  });
+  setTimeout(() => _hpCaption(st, '\u201CThose aren\u2019t pillows!\u201D'), 1500);
+}
+// The Breakfast Club: a classroom clock runs Saturday detention from 7:00 a.m. to 4:00 p.m.
+function _hpClock() {
+  const { st, cx, W, H } = _hpCanvasStage(6800), R = Math.min(W, H) * 0.22, X = W / 2, Y = H * 0.42;
+  _hpLoop(st, (t) => {
+    const mins = 7 * 60 + Math.min(1, t / 4.5) * 9 * 60; cx.clearRect(0, 0, W, H);
+    cx.fillStyle = 'rgba(0,0,0,.45)'; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = '#f4f1e8'; cx.strokeStyle = '#222'; cx.lineWidth = R * 0.07; cx.beginPath(); cx.arc(X, Y, R, 0, 7); cx.fill(); cx.stroke();
+    cx.fillStyle = '#222';
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; cx.fillRect(X + Math.sin(a) * R * 0.8 - 2, Y - Math.cos(a) * R * 0.8 - 2, 4, R * 0.1); }
+    const hand = (a, len, w) => { cx.lineWidth = w; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(X, Y); cx.lineTo(X + Math.sin(a) * len, Y - Math.cos(a) * len); cx.stroke(); };
+    hand((mins % 720) / 720 * 6.283, R * 0.5, R * 0.07); hand((mins % 60) / 60 * 6.283, R * 0.75, R * 0.04);
+    cx.strokeStyle = '#c0392b'; hand((t * 6.283) % 6.283, R * 0.8, 2);
+  });
+  setTimeout(() => _hpCaption(st, 'Saturday, March 24, 1984 · Shermer High School'), 900);
+}
+// Ferris Bueller: SAVE FERRIS gets painted on a water tower, one letter at a time
+function _hpTower() {
+  const { st, cx, W, H } = _hpCanvasStage(7000), X = W / 2, top = H * 0.12, R = Math.min(W * 0.28, 190), txt = 'SAVE FERRIS';
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H);
+    cx.strokeStyle = '#7fa6c9'; cx.lineWidth = 6;
+    for (const dx of [-0.75, -0.25, 0.25, 0.75]) { cx.beginPath(); cx.moveTo(X + dx * R, top + R * 0.9); cx.lineTo(X + dx * R * 1.25, H * 0.95); cx.stroke(); }
+    cx.fillStyle = '#9cc3e6'; cx.beginPath(); cx.ellipse(X, top + R * 0.55, R, R * 0.48, 0, 0, 7); cx.fill();
+    cx.fillStyle = '#b8d6f0'; cx.beginPath(); cx.moveTo(X - R * 0.3, top + R * 0.1); cx.lineTo(X, top - R * 0.12); cx.lineTo(X + R * 0.3, top + R * 0.1); cx.fill();
+    const n = Math.min(txt.length, Math.floor(t * 3)); cx.fillStyle = '#fff'; cx.font = `900 ${R * 0.24}px 'Barlow Condensed',Impact,sans-serif`;
+    cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.save(); cx.translate(X, top + R * 0.58); cx.rotate(-0.04);
+    cx.fillText(txt.slice(0, n), -cx.measureText(txt).width / 2 + cx.measureText(txt.slice(0, n)).width / 2, 0); cx.restore();
+  });
+  setTimeout(() => _hpCaption(st, 'Northbrook kept it up for more than 30 years.'), 4200);
+}
+// Sixteen Candles: sixteen candles light one by one
+function _hpCandles() {
+  const { st, cx, W, H } = _hpCanvasStage(7000), n = 16, gap = Math.min(52, (W - 80) / n), x0 = W / 2 - gap * (n - 1) / 2, y = H * 0.52;
+  _hpLoop(st, (t) => {
+    cx.clearRect(0, 0, W, H); cx.fillStyle = '#f7d9e3'; cx.fillRect(x0 - gap, y + 46, gap * (n + 1), 26);
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * gap; cx.fillStyle = i % 2 ? '#ff8fb1' : '#8fd3ff'; cx.fillRect(x - 5, y, 10, 48);
+      if (t > 0.4 + i * 0.18) {
+        const fl = 1 + Math.sin(t * 20 + i) * 0.12, g = cx.createRadialGradient(x, y - 12, 0, x, y - 12, 26);
+        g.addColorStop(0, 'rgba(255,200,80,.6)'); g.addColorStop(1, 'rgba(255,200,80,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y - 12, 26, 0, 7); cx.fill();
+        cx.fillStyle = '#ffd54a'; cx.beginPath(); cx.ellipse(x, y - 11, 5 * fl, 10 * fl, 0, 0, 7); cx.fill();
+        cx.fillStyle = '#fff6d0'; cx.beginPath(); cx.ellipse(x, y - 9, 2, 5, 0, 0, 7); cx.fill();
+      }
+    }
+  });
+  _hpBells([523, 523, 587, 523, 698, 659], 0.4, 0.035);
+  setTimeout(() => _hpCaption(st, 'Make a wish.'), 3600);
+}
+// Aunt Meg's: wind spinners turn up around the corner lot and chimes ring in the breeze
+function _hpChimes(p) {
+  const st = _hpStage(6500), host = map.getContainer(), W = host.clientWidth, H = host.clientHeight;
+  const cv = document.createElement('canvas'); cv.className = 'hp-full'; cv.width = W; cv.height = H; st.el.appendChild(cv);
+  const cx = cv.getContext('2d'), c = map.latLngToContainerPoint([p.lat, p.lng]);
+  const cols = ['#ffd166', '#ef476f', '#06d6a0', '#4cc9f0', '#f78c6b', '#c77dff'];
+  const spin = Array.from({ length: 7 }, (_, i) => { const a = i / 7 * 6.283 + 0.4; return { x: c.x + Math.cos(a) * 110, y: c.y + Math.sin(a) * 70 - 20, r: 18 + (i % 3) * 6, v: (i % 2 ? 1 : -1) * (2 + i % 3), col: cols[i % 6], a: 0 }; });
+  const t0 = performance.now(); let raf, last = t0;
+  const tick = (t) => {
+    const dt = (t - last) / 1000, u = Math.min(1, (t - t0) / 900); last = t; cx.clearRect(0, 0, W, H);
+    for (const s of spin) {
+      s.a += s.v * dt * (1 + Math.sin(t / 700) * 0.5);
+      cx.strokeStyle = 'rgba(220,220,220,.7)'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(s.x, s.y); cx.lineTo(s.x, s.y + s.r * 2.2 * u); cx.stroke();
+      for (let k = 0; k < 4; k++) {
+        const a = s.a + k * Math.PI / 2;
+        cx.fillStyle = k % 2 ? s.col : '#fff'; cx.beginPath(); cx.moveTo(s.x, s.y);
+        cx.quadraticCurveTo(s.x + Math.cos(a + 0.6) * s.r * u, s.y + Math.sin(a + 0.6) * s.r * u, s.x + Math.cos(a) * s.r * u, s.y + Math.sin(a) * s.r * u); cx.closePath(); cx.fill();
+      }
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  const ac = _hpAudio();
+  if (ac) {
+    const notes = [1318.5, 1568, 1760, 2093, 2349.3, 2637], n0 = ac.currentTime;
+    for (let i = 0; i < 14; i++) {
+      const o = ac.createOscillator(), g = ac.createGain(), t = n0 + 0.3 + i * 0.32 + Math.random() * 0.2;
+      o.type = 'sine'; o.frequency.value = notes[Math.floor(Math.random() * notes.length)];
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 2.2);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 2.3);
+    }
+  }
+  setTimeout(() => _hpCaption(st, 'Aunt Meg\u2019s house stood right here.'), 1400);
+  st.onEnd = () => cancelAnimationFrame(raf);
+}
+// Feb 26, 2017: ~200 storm chasers spelled "BP" on Spotter Network's live map, centered on Wakita
+function _hpBP(auto) {
+  if (!HP_BP || _hpBP.running) return;
+  _hpBP.running = true;
+  map.closePopup();
+  map.flyToBounds([[34.6, -101.2], [38.7, -95.0]], { duration: 1.4 });
+  setTimeout(() => {
+    const st = _hpStage(60000); st.el.classList.add('hp-dim');
+    if (!map.getPane('hpBP')) { const pn = map.createPane('hpBP'); pn.style.zIndex = 655; pn.style.pointerEvents = 'none'; }
+    const grp = L.layerGroup().addTo(map), all = HP_BP.dots.map(d => [d, 1]).concat(HP_BP.strays.map(d => [d, 0]));
+    const order = HP_BP.dots.slice(); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const seq = order.concat(HP_BP.strays); let i = 0;
+    const iv = setInterval(() => {
+      for (let k = 0; k < 2 && i < seq.length; k++, i++) grp.addLayer(L.circleMarker(seq[i], { pane: 'hpBP', radius: 6, color: '#fff', weight: 1.5, fillColor: '#d32f2f', fillOpacity: 1, interactive: false }));
+      if (i >= seq.length) {
+        clearInterval(iv);
+        const cap = _hpCaption(st, `<div class="hp-bp-t">Thank you, Bill.</div><div>On February 26, 2017, nearly 200 storm chasers spelled Bill Paxton\u2019s initials on Spotter Network\u2019s live map, centered on Wakita, the town where most of \u201CTwister\u201D was filmed.</div><div class="hp-bp-s">Recreated by WeatherTV from the published map; dots are approximate. Tap anywhere to close.</div>`);
+        cap.classList.add('hp-bp');
+      }
+    }, 45);
+    st.onEnd = () => { clearInterval(iv); map.removeLayer(grp); _hpBP.running = false; if (!auto) try { localStorage.setItem('wtv-bp-seen', new Date().toDateString()); } catch (_) {} };
+  }, auto ? 300 : 1500);
+}
+// On the anniversary it plays for everyone looking at the Plains, once a day, no unlock needed
+function _hpBPAnniversary() {
+  const d = new Date(); if (d.getMonth() !== 1 || d.getDate() !== 26) return;
+  let seen = null; try { seen = localStorage.getItem('wtv-bp-auto'); } catch (_) {}
+  if (seen === d.toDateString()) return;
+  const z = map.getZoom(); if (z < 4 || z > 8 || !map.getBounds().contains([36.8833, -97.922]) || _hpWarningsOnScreen()) return;
+  try { localStorage.setItem('wtv-bp-auto', d.toDateString()); } catch (_) {}
+  _hpBP(true);
+}
+setTimeout(() => { try { map.on('moveend', _hpBPAnniversary); _hpBPAnniversary(); } catch (_) {} }, 3000);
+
+function startHiddenPlaces() {
+  if (_hp) return;
+  _hp = { layer: L.layerGroup().addTo(map) };
+  _hp.onMove = () => { _hpCheck(); _hpDraw(); };
+  map.on('moveend', _hp.onMove);
+  _hp.onClick = (e) => {
+    const t = e.target, pl = t.closest && t.closest('[data-hp-play]'), bp = t.closest && t.closest('[data-hp-bp]');
+    if (pl) { const p = HIDDEN_PLACES.find(x => x.id === pl.dataset.hpPlay); map.closePopup(); if (p) _hpMoment(p.moment, p); }
+    if (bp) _hpBP(false);
+  };
+  document.addEventListener('click', _hp.onClick);
+  _hpDraw(); _hpCheck();
+  fetch('/api/hidden-places/media').then(r => r.ok ? r.json() : null).then(j => { if (j && j.places) { _hpMedia = j.places; if (_hp) _hpDraw(); } }).catch(() => {});
+}
+function stopHiddenPlaces() {
+  if (!_hp) return;
+  map.off('moveend', _hp.onMove); document.removeEventListener('click', _hp.onClick);
+  map.removeLayer(_hp.layer); _hp = null; _hpMusicStop(true); _hpQueue.length = 0;
+  if (_hpStage.cur) _hpStage.cur.end();
+  document.getElementById('sl-hidden-places')?.remove(); _seasonLegendVisibility();
+}
+// Show the section once it's unlocked (also if it gets unlocked in another tab while the radar is open)
+function _hpPanel() { const s = document.getElementById('lp-hidden-section'); if (s) s.style.display = _hpUnlocked() ? '' : 'none'; }
+addEventListener('storage', (e) => { if (e.key === HP_KEY_UNLOCK) { _hpPanel(); if (typeof renderPanel === 'function') renderPanel(); } });
+
+(function () {
+  const st = document.createElement('style'); st.id = 'hp-css';
+  st.textContent = `
+.hp-q-in{width:30px;height:30px;border-radius:50%;background:rgba(10,16,30,.85);border:2px solid #ffd166;color:#ffd166;font:700 18px/26px 'Barlow Condensed',sans-serif;text-align:center;box-shadow:0 0 12px rgba(255,209,102,.5);animation:hpQ 2.4s ease-in-out infinite;cursor:pointer}
+@keyframes hpQ{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.hp-q-in.done{border-color:#4ade80;color:#4ade80;box-shadow:0 0 12px rgba(74,222,128,.5)}
+.hp-q-n{position:absolute;left:20px;top:-8px;background:#ffd166;color:#111;font:700 10px/14px sans-serif;border-radius:7px;padding:0 4px;white-space:nowrap}
+.hp-card .hp-photo{display:block;width:100%;max-height:160px;object-fit:cover;border-radius:6px;margin-bottom:.4rem}
+.hp-pin-in{width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:#14213d;border:2px solid #ffd166;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.hp-pin-in{font-size:17px}.hp-pin-in>*{transform:rotate(45deg)}
+.hp-popup .leaflet-popup-content{margin:10px 12px}
+.hp-card .hp-film{font:600 .68rem 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#93c5fd}
+.hp-card .hp-name{font-weight:700;font-size:1rem;margin:.1rem 0 .3rem}
+.hp-badge{display:inline-block;font-size:.68rem;border-radius:5px;padding:.1rem .4rem;margin-bottom:.35rem}
+.hp-badge.visit{background:rgba(34,197,94,.18);color:#86efac}.hp-badge.stay{background:rgba(168,85,247,.2);color:#d8b4fe}
+.hp-badge.private{background:rgba(239,68,68,.16);color:#fca5a5}.hp-badge.fiction{background:rgba(249,115,22,.18);color:#fdba74}
+.hp-card .hp-text{font-size:.76rem;line-height:1.4}
+.hp-card .hp-links{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.4rem;font-size:.74rem}
+.hp-card .hp-acts{display:flex;flex-direction:column;gap:.3rem;margin-top:.5rem}
+.hp-card .hp-acts button{font:inherit;font-size:.74rem;text-align:left;color:#e8eefc;background:rgba(255,255,255,.06);border:1px solid rgba(160,190,255,.3);border-radius:6px;padding:.3rem .5rem;cursor:pointer}
+.hp-toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-12px);opacity:0;z-index:1300;background:rgba(10,16,30,.94);border:1px solid #ffd166;color:#fff;border-radius:10px;padding:.5rem .9rem;text-align:center;transition:all .35s;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.hp-toast.on{opacity:1;transform:translate(-50%,0)}.hp-toast span{display:block;font-size:.72rem;opacity:.75;margin-top:2px}
+.hp-stage{position:absolute;inset:0;z-index:660;opacity:0;animation:hpIn .5s forwards}
+.hp-stage.out{animation:hpOut .55s forwards}
+@keyframes hpIn{to{opacity:1}}@keyframes hpOut{from{opacity:1}to{opacity:0}}
+.hp-stage.hp-dim{background:rgba(0,0,0,.62)}
+.hp-noise{position:absolute;inset:0;width:100%;height:100%;opacity:.9}
+.hp-full{position:absolute;inset:0;width:100%;height:100%}
+.hp-cow{position:absolute;left:0;top:0;width:120px;height:80px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+.hp-cap{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);max-width:min(560px,86%);text-align:center;color:#fff;font:700 1.3rem 'Barlow Condensed',sans-serif;letter-spacing:.04em;text-shadow:0 2px 8px #000;animation:hpIn .6s forwards;opacity:0}
+.hp-mono{font-family:'Courier New',monospace;font-weight:700;font-size:1.6rem;letter-spacing:.12em}
+.hp-cap.hp-bp{bottom:8%;font:400 .9rem/1.45 'Barlow',sans-serif;background:rgba(10,16,30,.82);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:.7rem 1rem}
+.hp-bp-t{font:700 1.4rem 'Barlow Condensed',sans-serif;letter-spacing:.06em;margin-bottom:.25rem}
+.hp-bp-s{font-size:.72rem;opacity:.65;margin-top:.35rem}
+@media (prefers-reduced-motion: reduce){.hp-q-in{animation:none}}`;
+  document.head.appendChild(st);
+})();
+
 // ── Fall colors (WeatherTV leaf-color model) ──
 let _foliageLayer = null;
 function loadFoliageFrame(id) {
@@ -11367,7 +12178,7 @@ function applySeasonal(id, on) {
   return false;
 }
 
-const OVERLAY_ITEMS=SEASONAL_ITEMS.concat(ALERT_ITEMS).concat(MESO_ITEMS).concat(HODO_ITEMS).concat(CHASER_ITEMS).concat(EXTENDED_ITEMS).concat(CC_ITEMS).concat(CAM_ITEMS).concat(FIRE_ITEMS).concat(SURFACE_ITEMS).concat(SKY_ITEMS).concat(PRECIP_ITEMS).concat(TROPICAL_ITEMS).concat(CLIMATE_ITEMS);
+const OVERLAY_ITEMS=SEASONAL_ITEMS.concat(ALERT_ITEMS).concat(MESO_ITEMS).concat(HODO_ITEMS).concat(CHASER_ITEMS).concat(EXTENDED_ITEMS).concat(CC_ITEMS).concat(CAM_ITEMS).concat(FIRE_ITEMS).concat(SURFACE_ITEMS).concat(SKY_ITEMS).concat(PRECIP_ITEMS).concat(TROPICAL_ITEMS).concat(CLIMATE_ITEMS).concat(HIDDEN_ITEMS);
 
 let overlayState={};
 function lpDefaults(){ activePaint='reflectivity'; OVERLAY_ITEMS.forEach(o=>overlayState[o.id]=o.def); }
@@ -11427,6 +12238,7 @@ function applyOverlay(id,on){
     case 'lakes-anom':     if (on) startLakesAnom(); else stopLakesAnom(); break;
     case 'ocean-extremes': if (on) startOceanExtremes(); else stopOceanExtremes(); break;
     case 'sea-level':      if (on) startSeaLevel(); else stopSeaLevel(); break;
+    case 'hidden-places':  if (on) startHiddenPlaces(); else stopHiddenPlaces(); break;
     case 'tide-gauges':    if (on) startTideGauges(); else stopTideGauges(); break;
     case 'nhc-tropical':   if (on) startTropical(); else stopTropical(); break;
     case 'hms-smoke':      if (on) startHMSSmoke(); else clearHMSSmoke(); break;
@@ -11484,6 +12296,7 @@ function renderPanel(){
   document.getElementById('lp-precip').innerHTML=PRECIP_ITEMS.map(toggleRowHTML).join('');
   document.getElementById('lp-tropical').innerHTML=TROPICAL_ITEMS.map(toggleRowHTML).join('');
   { const c=document.getElementById('lp-climate'); if (c) c.innerHTML=CLIMATE_ITEMS.map(toggleRowHTML).join(''); }
+  { const c=document.getElementById('lp-hidden'); if (c) c.innerHTML=HIDDEN_ITEMS.map(toggleRowHTML).join(''); if (typeof _hpPanel === 'function') _hpPanel(); }
   renderSeasonal();
   renderOnNow();
   // Site picker is needed if Velocity/SRV/Echo Tops is the active paint,
