@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-21T14:15:00Z build.1798121700 -->
+<!-- WeatherTV Radar — updated 2026-12-22T00:15:00Z build.1798157700 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -10832,7 +10832,7 @@ function _snLegend(msg) {
   if (msg) { el.innerHTML = _legTitle('🎅 Santa Tracker') + _legNote(msg); _sn.legendBuilt = false; _seasonLegendVisibility(); return; }
   if (!_sn.legendBuilt) {
     el.innerHTML = _legTitle('🎅 Santa Tracker')
-      + '<div class="sn-big" data-sn="status"></div><div class="sn-line" data-sn="presents"></div><div class="sn-line" data-sn="next"></div><div class="sn-line" data-sn="you"></div>'
+      + '<div class="sn-big" data-sn="status"></div><div class="sn-line" data-sn="presents"></div><div class="sn-line" data-sn="next"></div><div class="sn-line" data-sn="you"></div><div class="sn-line" data-sn="recent"></div>'
       + '<div class="sn-btns"><button type="button" data-sn="follow">📍 Follow Santa</button><button type="button" data-sn="bells"></button></div>'
       + _legNote('Santa\u2019s stops and times come from <a href="https://santatracker.google.com" target="_blank" rel="noopener" style="color:inherit">Google Santa Tracker</a>, so our map matches theirs.');
     el.querySelector('[data-sn="follow"]').addEventListener('click', () => { _sn.follow = !_sn.follow; if (_sn.follow) _snGoTo(true); _snLegendTick(true); });
@@ -10865,6 +10865,11 @@ function _snLegendTick(force) {
     set('presents', _snFmt(w.presents) + ' presents delivered');
     set('next', `Arrives ${_snClock(w.next.arr)}`);
   }
+  if (w.mode === 'over' || w.mode === 'fly' || w.mode === 'home') {
+    const S = _sn.route.stops, upto = w.mode === 'home' ? S.length - 2 : w.mode === 'over' ? w.i - 1 : w.i, rec = [];
+    for (let i = upto; i >= 1 && rec.length < 3; i--) rec.push(S[i].city);
+    set('recent', rec.length ? 'Recent stops: ' + rec.join(' · ') : '');
+  } else set('recent', '');
   const near = _snNearest();
   set('you', !near || w.mode === 'home' ? '' : w.at === near ? `He’s over ${near.city} right now! 🎁` : t < near.arr ? `Near you: ${near.city} around ${_snDay(near.arr)}` : `Santa has been to ${near.city} 🎁`);
   if (force) {
@@ -10896,6 +10901,61 @@ function _snCanvasSize() {
   _sn.cx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 const _SN_COLORS = [['#e53945', '#ffd166'], ['#2a9d5c', '#f1f1f1'], ['#3a7bd5', '#ffd166'], ['#f4a261', '#e53945'], ['#9b5de5', '#f1f1f1']];
+
+// ── Where he's been: a gold trail along his route so far, with a dot at every stop ──
+// The route crosses the date line 7 times, so longitudes are "unwrapped" into one continuous line,
+// then shifted by whole turns of the globe to sit on the copy of the world you're looking at.
+function _snBuildPath() {
+  const S = _sn.route.stops, r = Math.PI / 180;
+  let prev = S[0].lng;
+  const unw = (l) => { while (l - prev > 180) l -= 360; while (l - prev < -180) l += 360; prev = l; return l; };
+  S[0]._u = unw(S[0].lng);
+  _sn.legs = [];
+  for (let i = 0; i < S.length - 1; i++) {
+    const a = S[i], b = S[i + 1];
+    const A = [Math.cos(a.lat * r) * Math.cos(a.lng * r), Math.cos(a.lat * r) * Math.sin(a.lng * r), Math.sin(a.lat * r)];
+    const B = [Math.cos(b.lat * r) * Math.cos(b.lng * r), Math.cos(b.lat * r) * Math.sin(b.lng * r), Math.sin(b.lat * r)];
+    const deg = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))) / r;
+    const n = Math.max(1, Math.ceil(deg / 2)), seg = [];          // a point every ~2° so long legs curve properly
+    for (let j = 1; j <= n; j++) { const q = _snSlerp(a, b, j / n); seg.push([q[0], unw(q[1])]); }
+    b._u = seg[seg.length - 1][1];
+    _sn.legs.push(seg);
+  }
+  _sn.dotsShown = 0; _sn.trailOff = null;
+  if (_sn.dots) _sn.dots.clearLayers();
+}
+function _snTrail() {
+  const w = _sn.w; if (!w || !_sn.legs) return;
+  const S = _sn.route.stops;
+  if (w.mode === 'wait') { _sn.trail.setLatLngs([]); if (_sn.dotsShown) { _sn.dots.clearLayers(); _sn.dotsShown = 0; } return; }
+  // Unwrapped longitude of where he is now, and how far to shift everything to sit next to him on screen
+  let curU;
+  if (w.mode === 'fly') { const seg = _sn.legs[w.i], ref = w.k > 0 && seg.length ? seg[Math.max(0, Math.floor(w.k * seg.length) - 1)][1] : w.from._u;
+    curU = w.lng; while (curU - ref > 180) curU -= 360; while (curU - ref < -180) curU += 360; }
+  else curU = S[w.i]._u;
+  const off = Math.round((_snWrap(w.lng) - curU) / 360) * 360;
+  const pts = [[S[0].lat, S[0]._u + off]];
+  const full = w.mode === 'home' ? _sn.legs.length : w.i;          // legs finished so far
+  for (let i = 0; i < full; i++) for (const q of _sn.legs[i]) pts.push([q[0], q[1] + off]);
+  if (w.mode === 'fly') {
+    const seg = _sn.legs[w.i], m = Math.floor(w.k * seg.length);
+    for (let j = 0; j < m; j++) pts.push([seg[j][0], seg[j][1] + off]);
+    pts.push([w.lat, curU + off]);
+  }
+  _sn.trail.setLatLngs(pts);
+  // Dots for the stops he has reached (not the North Pole)
+  const reached = w.mode === 'home' ? S.length - 1 : w.i + 1;
+  if (off !== _sn.trailOff || reached < _sn.dotsShown) { _sn.dots.clearLayers(); _sn.dotsShown = 1; _sn.trailOff = off; }
+  if (!_sn.dotsShown) _sn.dotsShown = 1;
+  for (let i = _sn.dotsShown; i < reached; i++) {
+    const s = S[i]; if (s.id === 'landing' || s.id === 'takeoff') continue;
+    const m = L.circleMarker([s.lat, s._u + off], { renderer: _sn.trailR, pane: 'santaTrail', radius: 3.5, weight: 1, color: '#7a4a00', fillColor: '#ffd166', fillOpacity: 1 })
+      .bindTooltip(`🎁 <b>${_snPlace(s)}</b><br>${_snDay(s.arr)} · ${_snFmt(s.presents)} presents by then`, { direction: 'top', offset: [0, -4] });
+    m.on('click', () => m.openTooltip());
+    _sn.dots.addLayer(m);
+  }
+  _sn.dotsShown = Math.max(_sn.dotsShown, reached);
+}
 
 function _snFrame(ts) {
   if (!_sn) return;
@@ -10997,6 +11057,7 @@ function _snFrame(ts) {
     if (pt.x < W * 0.2 || pt.x > W * 0.8 || pt.y < H * 0.2 || pt.y > H * 0.6) _snGoTo(false);
   }
   if (ts - (_sn.legAt || 0) > 500) { _sn.legAt = ts; _snLegendTick(); }
+  if (ts - (_sn.trailAt || 0) > 1000) { _sn.trailAt = ts; _snTrail(); }
 }
 
 function _snLoad(first) {
@@ -11004,6 +11065,7 @@ function _snLoad(first) {
     if (!_sn) return;
     if (!ok || !j.stops) { if (!_sn.route) _snLegend(j && j.error || 'Santa\u2019s route isn\u2019t ready yet. Trying again in a minute.'); _sn.retry = setTimeout(() => _snLoad(first), 60000); return; }
     const had = !!_sn.route; _sn.route = j;
+    _snBuildPath(); _sn.trailAt = 0;
     _sn.w = _snWhere(_snNow());
     _snLegend();
     if (!had && first && (_sn.w.mode === 'fly' || _sn.w.mode === 'over')) _snGoTo(true);
@@ -11017,6 +11079,10 @@ function startSanta() {
   _sn = { route: null, w: null, follow: true, facing: 1, turn: null, tilt: 0, tiltTo: 0, parts: [], dropAcc: 0,
     scale: kind === 'touch' ? 0.62 : kind === 'desktop' ? 0.8 : 1.05, refLL: map.getCenter() };
   if (!map.getPane('santaPane')) { const p = map.createPane('santaPane'); p.style.zIndex = 645; p.style.pointerEvents = 'none'; }
+  if (!map.getPane('santaTrail')) { const p = map.createPane('santaTrail'); p.style.zIndex = 640; }
+  _sn.trailR = L.canvas({ pane: 'santaTrail', padding: 0.5 });
+  _sn.trail = L.polyline([], { renderer: _sn.trailR, pane: 'santaTrail', color: '#ffd166', weight: 2.5, opacity: 0.85, dashArray: '7 6', interactive: false }).addTo(map);
+  _sn.dots = L.layerGroup().addTo(map);
   _sn.marker = L.marker(map.getCenter(), { pane: 'santaPane', interactive: false, keyboard: false,
     icon: L.divIcon({ className: 'santa-mk', iconSize: [0, 0], iconAnchor: [0, 0],
       html: `<div class="santa-sc"><div class="santa-side">${_SN_SIDE}</div><div class="santa-front">${_SN_FRONT}</div></div>` }) }).addTo(map);
@@ -11043,6 +11109,8 @@ function stopSanta() {
   document.removeEventListener('visibilitychange', _snBellsVis);
   _snBellsStop();
   if (_sn.marker) map.removeLayer(_sn.marker);
+  if (_sn.trail) map.removeLayer(_sn.trail);
+  if (_sn.dots) map.removeLayer(_sn.dots);
   if (_sn.cv) _sn.cv.remove();
   _sn = null;
   document.getElementById('sl-santa')?.remove(); _seasonLegendVisibility();
