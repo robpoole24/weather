@@ -439,7 +439,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
   <div id="loading">Loading the guide…</div>
 </div>
 <iframe id="appframe" title="Weather TV" allow="autoplay; encrypted-media; fullscreen; geolocation; picture-in-picture" allowfullscreen></iframe>
-<script src="/js/wtv-yt.js?v=1798150000"></script>
+<script src="/js/wtv-yt.js?v=1798154000"></script>
 <script>
 (function () {
   'use strict';
@@ -605,25 +605,10 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
       rebuild();
       musicUi();
       $('loading').style.display = 'none';
-      playNext();
     } catch (e) {
       if (first) $('loading').textContent = 'The guide could not load. Try again in a minute.';
     }
   }
-  // Back from signing in to YouTube: play what they picked, once the guide has loaded
-  let ytNext = null;
-  function playNext() {
-    if (!ytNext || !G) return;
-    const n = ytNext; ytNext = null;
-    const b = blockById(n.b); if (b) showBlock(b);
-    let r = flat.findIndex((it) => it.ch && it.b.id === n.b && it.ch.id === n.id);
-    if (r < 0) r = flat.findIndex((it) => it.ch && it.ch.id === n.id);
-    if (r < 0) return;
-    const k = Math.max(0, flat[r].ch.cells.findIndex((x) => (x.v || '') === n.v));
-    if (!engaged) engage();
-    if (n.watch) { select(r, k); activate(); } else tuneIn(r, k);
-  }
-  if (window.WTV_YT) WTV_YT.onResume((n) => { if (n.guide) { ytNext = n.guide; playNext(); } });
   async function loadChasers() {
     try {
       const j = await (await fetch('/api/chasers')).json();
@@ -1080,9 +1065,7 @@ html.phone #bar [data-app="support"], html.phone #bar [data-app="getapp"], html.
     if (ch && (ch.kind === 'radio' || ch.kind === 'wxr') && c) { loadedSt = null; playRadio(ch, c, muted); return; }
     // Picked a video while not signed in to YouTube (the Xbox app can tell): offer the sign-in first (js/wtv-yt.js)
     if (!muted && c && !isPage(ch) && window.WTV_YT) {
-      const now = current();
-      if (WTV_YT.hold({ guide: { b: now && now.it.b.id, id: ch.id, v: c.v || '', watch: mode === 'watch' } },
-        () => play(ch, c, false), () => { if (mode === 'watch') openGuide(); })) return;
+      if (WTV_YT.hold(() => { if (mode === 'watch') openGuide(); })) return;
     }
     stopRadio();
     // Watching a channel with its own soundtrack: its videos play silent under the music
