@@ -1132,6 +1132,13 @@ async function saveAll() {
 
 async function loadData() {
   const res = await fetch('/api/admin/config');
+  // A refused or failed request used to crash the page (renderAll on an error body); wait and try again instead
+  if (!res.ok) {
+    let wait = 15; try { const j = await res.json(); if (j.retryAfter) wait = Math.min(60, j.retryAfter); } catch (_) {}
+    showToast(`⚠ Couldn\u2019t load settings (${res.status}). Trying again in ${wait}s…`);
+    setTimeout(loadData, wait * 1000);
+    return;
+  }
   appData = await res.json();
   renderAll();
   loadCacheStatus();

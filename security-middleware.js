@@ -63,10 +63,27 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref?.();
 
+// True when the request carries the correct Admin password (same check as adminAuth in server.js).
+// Signed-in admin requests skip the rate limits: the Admin page fires ~25 requests on open plus
+// background refreshes, so a few reloads in a minute used to lock Rob out with 429s. Requests
+// without the password still get the limits, which is what slows down password guessing.
+function isSignedInAdmin(req) {
+  const pass = process.env.ADMIN_PASSWORD;
+  if (!pass) return false;
+  const [scheme, encoded] = String(req.headers.authorization || '').split(' ');
+  if (scheme !== 'Basic' || !encoded) return false;
+  try {
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8'), i = decoded.indexOf(':');
+    const a = Buffer.from(decoded.slice(0, i) + '\n' + decoded.slice(i + 1)), b = Buffer.from((process.env.ADMIN_USER || 'admin') + '\n' + pass);
+    return a.length === b.length && require('crypto').timingSafeEqual(a, b);
+  } catch (_) { return false; }
+}
+
 function makeRateLimiter({ windowMs = 60000, max = 100, message = 'Too many requests' } = {}) {
   const rateLimitStore = new Map();
   allStores.push(rateLimitStore);
   return (req, res, next) => {
+    if (isSignedInAdmin(req)) return next();
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
     const now = Date.now();
     const entry = rateLimitStore.get(ip) || { count: 0, windowStart: now };
