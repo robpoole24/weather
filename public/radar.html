@@ -11548,22 +11548,14 @@ const HP_GROUPS = {
   woodstock: { name: 'Something is hidden around here', label: 'Groundhog Day spots', at: [42.3124, -88.4463], z: 12, done: 'You found Groundhog Day\u2019s Woodstock. See you tomorrow\u2026 and tomorrow.' },
 };
 // A "?" near each place, close but not on it: you still have to look
-// The "?" sits a short distance from its spot on screen at every zoom (always the same direction for a
-// given spot), so zooming toward it always brings the spot itself into view.
-function _hpHintDir(p) { let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 360) * Math.PI / 180; }
+// The "?" sits right on its spot's real coordinates, so it never moves as you zoom. What the spot is stays
+// hidden until you've zoomed in close enough to find it.
 function _hpHintPx() { const sz = map.getSize(); return Math.max(60, Math.min(110, Math.min(sz.x, sz.y) * 0.18)); }
-function _hpHint(p, z) {
-  z = z == null ? map.getZoom() : z;
-  const a = _hpHintDir(p), r = _hpHintPx(), pt = map.project([p.lat, p.lng], z);
-  const ll = map.unproject(L.point(pt.x + Math.cos(a) * r, pt.y + Math.sin(a) * r), z);
-  return [ll.lat, ll.lng];
-}
-// Tap a "?": zoom in up to 3 levels (never past the spot's reveal level), keeping the "?" under the
-// center of the screen. The spot stays the same short distance away, and it's found on arrival.
+function _hpHint(p) { return [p.lat, p.lng]; }
+// Tap a "?": zoom in on it up to 3 levels at a time, never past the level where the spot is found
 function _hpHintTap(p) {
-  const z = map.getZoom(), k = Math.max(1, Math.min(3, p.reveal - z)), z2 = Math.min(z + k, Math.max(p.reveal, z));
-  if (z >= p.reveal) { map.flyTo([p.lat, p.lng], z, { duration: 0.8 }); return; }
-  map.flyTo(_hpHint(p, z2), z2, { duration: 1.2 });
+  const z = map.getZoom(), z2 = Math.max(z, Math.min(z + 3, p.reveal));
+  map.flyTo([p.lat, p.lng], z2 === z ? Math.min(z + 1, 18) : z2, { duration: 1.2 });
 }
 function _hpWarningsOnScreen() {
   try {
