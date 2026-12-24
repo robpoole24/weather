@@ -33,7 +33,7 @@ const DEFAULT_ORIGINS = [
   'https://www.watchweathertv.com',
   'https://aporia.up.railway.app',
   'https://mel.up.railway.app',
-  'https://jess.up.railway.app',
+  'https://justhelp.up.railway.app',
   'https://bonniespantry.up.railway.app',
   'https://trustyoureyes.app',
   'https://www.trustyoureyes.app',

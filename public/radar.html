@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- WeatherTV Radar — updated 2026-12-22T07:30:00Z build.1798183000 -->
+<!-- WeatherTV Radar — updated 2026-12-24T05:07:53Z build.1798088873 -->
 <html lang="en">
 <head>
 <!-- Analytics: Cloudflare Web Analytics (cookieless). Cloudflare injects its beacon automatically; no code needed here. -->
@@ -2336,7 +2336,7 @@ let spcVisible = false;   // legacy flag; SPC now runs through the Outlooks modu
 // our own solid colors (NOAA's ready-made images are pale gray for winter and vanish on the
 // map). Tapping an area shows everything the outlook says about it.
 const OL_UI_KEY = 'wtv-outlook-ui';
-let olUI = { spcDay: '1', spcHaz: 'cat', wssiDay: '1', wssiComp: 'overall', snowDay: '1', snowIn: '4', iceDay: '1', eroDay: '1', windKt: '34', surgeCat: '3', cpcRange: '610', cpcVar: 'temp' };
+let olUI = { spcDay: '1', spcHaz: 'cat', wssiDay: '1', wssiComp: 'overall', snowDay: '1', snowIn: '4', iceDay: '1', eroDay: '1', fhoDays: '3', eddiScale: '1w', windKt: '34', surgeCat: '3', cpcRange: '610', cpcVar: 'temp' };
 try { Object.assign(olUI, JSON.parse(localStorage.getItem(OL_UI_KEY) || '{}')); } catch (_) {}
 const _olSave = () => { try { localStorage.setItem(OL_UI_KEY, JSON.stringify(olUI)); } catch (_) {} };
 const OL_NOAA = 'https://mapservices.weather.noaa.gov';
@@ -2344,6 +2344,27 @@ const OL_SPC = 'vector/rest/services/outlooks/SPC_wx_outlks';
 const OL_WSSI = 'vector/rest/services/outlooks/wpc_wssi';
 const OL_PROB = 'vector/rest/services/precip/wpc_prob_winter_precip';
 const OL_ERO = 'vector/rest/services/hazards/wpc_precip_hazards';
+// Flood Hazard Outlook (NWS National Water Center). Experimental until ~Jan 20, 2027, when it
+// becomes operational (SCN 26-111) — if NOAA moves the service out of /experimental, update this path.
+const OL_FHO = 'experimental/rest/services/owp_fho';
+const FHO_CAT = { Limited: [1, '#ffd84d', 'Flooding is possible but expected to be localized: low spots, urban areas, small streams and some rivers. Use caution near water.'],
+  Considerable: [2, '#ff4040', 'Dangerous flooding is expected in places: numerous flash floods, rivers rising to moderate or major flood levels, roads and homes threatened. Have a plan to move to higher ground.'],
+  Catastrophic: [3, '#ff3dff', 'Severe, widespread and life-threatening flooding is expected, with major damage to homes, roads and infrastructure. Follow evacuation orders and never drive into flooded roads.'] };
+const _fhoIssued = (p) => _olTime(String(p.issued_tim || '').replace(/\s*UTC$/i, ''));
+const _fhoCat = (p) => { const m = String(p.category || '').match(/(Limited|Considerable|Catastrophic)\s*$/i); return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() : ''; };
+// Evaporative Demand Drought Index (NOAA CPC + PSL). Operational ~Jan 15, 2027 (SCN 26-109).
+// Each timescale's colored raster is its mosaic layer's "Image" sublayer (mosaic id + 3).
+const OL_EDDI = 'experimental/rest/services/eddi_monitoring';
+const EDDI_SCALE = { '1w': ['1 week', 5], '2w': ['2 weeks', 14], '1m': ['1 month', 158], '3m': ['3 months', 192], '6m': ['6 months', 235] };
+// NOAA's legend lists raw EDDI values; show the drought-style categories they stand for
+function _eddiLabel(raw) {
+  const v = parseFloat(String(raw).replace(/,/g, ''));
+  if (!isFinite(v)) return null;
+  const t = [[2.05, 'Exceptionally dry (ED4)'], [1.64, 'Extremely dry (ED3)'], [1.28, 'Severely dry (ED2)'], [0.84, 'Moderately dry (ED1)'], [0.52, 'Abnormally dry (ED0)'],
+    [-0.53, null], [-0.85, 'Abnormally wet (EW0)'], [-1.29, 'Moderately wet (EW1)'], [-1.65, 'Severely wet (EW2)'], [-2.06, 'Extremely wet (EW3)'], [-9000, 'Exceptionally wet (EW4)']];
+  for (const [min, lab] of t) if (v >= min) return lab;
+  return null;   // "no data"
+}
 const SPC_CAT_TEXT = {
   TSTM: 'Thunderstorms possible, but severe storms aren\'t expected. Lightning, gusty winds and heavy rain can still occur.',
   MRGL: 'Isolated severe storms possible: limited in how long they last, how many there are, or how strong they get.',
@@ -2525,6 +2546,29 @@ const OUTLOOKS = {
     popup: (p) => _olEroPopup(p),
     credit: 'NOAA/NWS Weather Prediction Center',
   },
+  'fho': {
+    title: 'Flood Hazard Outlook', ico: '🌊',
+    days: () => _olDayPills('fhoDays', [['3', 'Days 1–3'], ['47', 'Days 4–7'], ['7', 'All 7 days']]),
+    opts: () => [],
+    layers: () => ({ rest: OL_FHO, main: { 3: 0, 47: 1, 7: 2 }[olUI.fhoDays] ?? 0 }),
+    rank: (p) => (FHO_CAT[_fhoCat(p)] || [0])[0],
+    style: (p) => { const c = (FHO_CAT[_fhoCat(p)] || [0, '#ffd84d'])[1]; return { color: c, fillColor: c, weight: 2, fillOpacity: 0.4, opacity: 1 }; },
+    label: (p) => _fhoCat(p) ? _fhoCat(p) + ' flooding' : '',
+    swatch: (p) => (FHO_CAT[_fhoCat(p)] || [0, '#ffd84d'])[1],
+    legendOrder: (l) => ({ 'Limited flooding': 1, 'Considerable flooding': 2, 'Catastrophic flooding': 3 })[l] || 9,
+    valid: (p) => { const t = _fhoIssued(p); return t ? 'Issued ' + _olFmt(t) : ''; },
+    popup: (p) => _olFhoPopup(p),
+    none: 'No flood hazards outlooked for these days.',
+    credit: 'NOAA/NWS National Water Center',
+  },
+  'eddi': {
+    title: 'Drought Early Warning (EDDI)', ico: '🏜',
+    days: () => Object.entries(EDDI_SCALE).map(([k, v]) => ['eddiScale', k, v[0]]),
+    opts: () => [],
+    wms: () => { const id = (EDDI_SCALE[olUI.eddiScale] || EDDI_SCALE['1w'])[1]; return { rest: OL_EDDI, layers: String(id), legendRest: OL_EDDI, legendId: id, opacity: 0.7, relabel: _eddiLabel }; },
+    note: () => `How unusually "thirsty" the air has been over the last ${(EDDI_SCALE[olUI.eddiScale] || EDDI_SCALE['1w'])[0]}: heat, sun, wind and dry air pulling water out of soil and plants. Orange and red often show up before drought or fire danger does. Runs about 5 days behind.`,
+    credit: 'NOAA/NWS Climate Prediction Center · NOAA Physical Sciences Laboratory',
+  },
 };
 
 // ── time helpers ──
@@ -2603,6 +2647,16 @@ function _olEroPopup(p) {
   const body = _olP(c[2]) + _olMeta([`Valid ${_olValid(p.start_time, p.end_time)}`, _olTime(p.issue_time) ? `Issued ${_olFmt(_olTime(p.issue_time))}` : ''])
     + _olP('<a href="https://www.wpc.ncep.noaa.gov/qpf/excessive_rainfall_outlook_ero.php" target="_blank" rel="noopener" style="color:var(--accent)">WPC Excessive Rainfall Outlook →</a>');
   return _olBox(`${c[0]} risk of excessive rainfall`, c[1], body, 'NOAA/NWS Weather Prediction Center');
+}
+function _olFhoPopup(p) {
+  const cat = _fhoCat(p), c = FHO_CAT[cat] || [0, '#fff', ''];
+  const msgs = ['tp1', 'tp2', 'tp3', 'tp4', 'tp5', 'tp6'].map(k => String(p[k] || '').trim()).filter(Boolean);
+  const when = /Days 4-7/i.test(p.category || '') ? 'Days 4–7' : /Day 3/i.test(p.category || '') ? 'Next 3 days' : 'Next 7 days';
+  const body = _olP(c[2])
+    + (msgs.length ? `<div style="margin-top:6px;font-family:'Barlow Condensed',sans-serif;letter-spacing:0.06em;text-transform:uppercase;font-size:0.68rem;color:var(--muted)">What forecasters expect · ${_olEsc(p.name || '')}</div>` + msgs.map(m => _olP('• ' + _olEsc(m))).join('') : '')
+    + _olMeta([when, _fhoIssued(p) ? `Issued ${_olFmt(_fhoIssued(p))}` : ''])
+    + _olP('<a href="https://water.noaa.gov/operations/fho" target="_blank" rel="noopener" style="color:var(--accent)">National Water Center Flood Hazard Outlook →</a>');
+  return _olBox(`${cat || 'Possible'} flooding`, c[1], body, 'NOAA/NWS National Water Center');
 }
 
 // ── point-in-polygon for "is this spot hatched?" ──
@@ -2684,13 +2738,13 @@ async function drawOutlook() {
   for (const f of feats) { const p = f.properties || {}; const l = cfg.label(p); if (l && !seen.has(l)) seen.set(l, cfg.swatch(p)); }
   if (cfg.legendOrder) { const sorted = [...seen].sort((a, b) => cfg.legendOrder(a[0]) - cfg.legendOrder(b[0])); seen.clear(); sorted.forEach(([l, c]) => seen.set(l, c)); }
   const p0 = (feats[0] || {}).properties || {};
-  const valid = p0.valid ? _olValid(p0.valid, p0.expire) : p0.start_time ? _olValid(p0.start_time, p0.end_time) : p0.valid_time ? _olWssiValid(p0) : '';
+  const valid = cfg.valid ? cfg.valid(p0) : p0.valid ? _olValid(p0.valid, p0.expire) : p0.start_time ? _olValid(p0.start_time, p0.end_time) : p0.valid_time ? _olWssiValid(p0) : '';
   if (legend) legend.innerHTML = _legTitle(cfg.ico + ' ' + cfg.title)
     + [...seen].map(([l, c]) => `<div class="leg-row"><div class="leg-sw" style="background:${c}"></div>${_olEsc(l)}</div>`).join('')
     + (hatchFeats.length ? `<div class="leg-row"><div class="leg-sw" style="background:repeating-linear-gradient(45deg,#111 0 2px,#cbd5e1 2px 5px)"></div>Significant severe possible</div>` : '')
     + (feats.length ? '' : _legNote('✓ ' + (cfg.none || 'Nothing outlooked for this day.')))
-    + (valid ? _legNote('Valid ' + valid) : '') + _legNote('Tap an area for details · ' + cfg.credit);
-  const vb = document.getElementById('ol-valid'); if (vb) vb.textContent = valid ? 'Valid ' + valid : (feats.length ? '' : (cfg.none || 'Nothing outlooked for this day'));
+    + (valid ? _legNote(cfg.valid ? valid : 'Valid ' + valid) : '') + _legNote('Tap an area for details · ' + cfg.credit);
+  const vb = document.getElementById('ol-valid'); if (vb) vb.textContent = valid ? (cfg.valid ? valid : 'Valid ' + valid) : (feats.length ? '' : (cfg.none || 'Nothing outlooked for this day'));
 }
 // Map tiles from an ArcGIS MapServer "export" call (one 256-px image per tile)
 const _ArcExportTiles = L.TileLayer.extend({
@@ -2714,7 +2768,7 @@ async function _olDrawWms(cfg, req, legend) {
     if (!_olLegendJson[w.legendRest]) _olLegendJson[w.legendRest] = fetch(`${OL_NOAA}/${w.legendRest}/MapServer/legend?f=json`).then(r => r.json());
     const lg = await _olLegendJson[w.legendRest];
     const l = (lg.layers || []).find(x => x.layerId === w.legendId);
-    rows = ((l && l.legend) || []).filter(x => x.label).map(x => `<div class="leg-row"><img alt="" src="data:${x.contentType || 'image/png'};base64,${x.imageData}" style="width:16px;height:12px;border-radius:2px;flex-shrink:0">${_olEsc(x.label)}</div>`).join('');
+    rows = ((l && l.legend) || []).map(x => Object.assign({}, x, { label: w.relabel ? w.relabel(x.label) : x.label })).filter(x => x.label).map(x => `<div class="leg-row"><img alt="" src="data:${x.contentType || 'image/png'};base64,${x.imageData}" style="width:16px;height:12px;border-radius:2px;flex-shrink:0">${_olEsc(x.label)}</div>`).join('');
   } catch (_) {}
   if (req !== _olReq) return;
   if (legend) legend.innerHTML = _legTitle(cfg.ico + ' ' + cfg.title) + rows + (note ? _legNote(note) : '') + _legNote(cfg.credit);
@@ -8938,7 +8992,7 @@ const WTV_INFO = {
   'rot-tracks':    { t:'Rotation Tracks', w:'Where radar saw strong rotation near the ground over the last 1 to 24 hours: the streak a tornado or a strongly rotating storm leaves behind.', r:'Long red-to-purple streaks often mark tornado paths, but not every track had a tornado on the ground. Survey paths confirm them later.' },
   'hail-swaths':   { t:'Hail Swaths', w:'The largest hail size radar estimated at each spot over the last 1 to 24 hours.', r:'Yellow (1″) is quarter size and can dent cars; red (2″+) is hen-egg size and breaks windows. Radar estimates can run high or low.' },
   'surveys':       { t:'Tornado Survey Paths', w:'Tornado paths mapped by National Weather Service survey teams after a storm, colored by EF rating.', r:'EF0–EF1 weak, EF2–EF3 strong, EF4–EF5 violent. Surveys are preliminary and can change; new paths appear as teams finish, often a day or two later.' },
-  'lsr':           { t:'Storm Reports', w:'Confirmed reports of tornadoes, hail, wind damage and flooding from the last 3 hours.', r:'These are things that actually happened, reported by spotters and officials.' },
+  'lsr':           { t:'Storm Reports', w:'Confirmed reports of tornadoes, hail, wind damage and flooding from the last 3 hours. Seeing severe weather yourself? When it\'s safe, <a href="https://public-partnerservices.nws.noaa.gov/ui/sasr/" target="_blank" rel="noopener" style="color:var(--accent)">send a report to the NWS →</a>', r:'These are things that actually happened, reported by spotters and officials.' },
   'chasers':       { t:'Live Storm Chasers', w:'Positions of storm chasers and spotters sharing their location.', r:'Clusters of chasers usually mean that is where the strongest storm is.' },
   'lightning':     { t:'Lightning Strikes', w:'Lightning detected in the last 10 minutes.', r:'Newer strikes are brighter. If strikes are within about 10 miles of you, you are close enough to be struck.' },
   'storm-cells':   { t:'Storm Cell Vectors', w:'Arrows showing where each storm is heading and how fast.', r:'Follow the arrow to see if a storm is coming your way and roughly when.' },
@@ -8966,6 +9020,8 @@ const WTV_INFO = {
   'ero':           { t:'Excessive Rainfall Outlook', w:'Today\'s flash flood risk from heavy rain.', r:'Marginal → Slight → Moderate → High. Moderate or High means dangerous flooding is possible.' },
   'qpe-1h':        { t:'1-Hour Rainfall', w:'How much rain fell in the last hour, estimated by radar.', r:'Over 1 inch in an hour can cause street flooding.' },
   'qpe-24h':       { t:'24-Hour Rainfall', w:'How much rain fell in the last day, estimated by radar.', r:'Compare it with the ground: 2–3 inches in a day can flood creeks and low spots.' },
+  'fho':           { t:'Flood Hazard Outlook', w:'The National Water Center\'s outlook for river and flash flooding over the next 7 days, updated twice a day. It combines river forecasts, rainfall outlooks and the National Water Model into one map.', r:'Limited → Considerable → Catastrophic. Tap an area to read what forecasters expect there. For warnings happening now, keep NWS Alerts on.' },
+  'eddi':          { t:'Drought Early Warning (EDDI)', w:'The Evaporative Demand Drought Index from NOAA: how unusually hard heat, sun, wind and dry air have been pulling moisture out of the ground and plants.', r:'Orange to dark red · drier than normal, often the first sign of flash drought or rising fire danger, sometimes weeks before other drought maps. Blue · the air has been gentler than normal. Short timescales (1–2 weeks) catch fast changes; months show longer drought. Runs about 5 days behind.' },
   'river-gauges':  { t:'River & Flood Gauges', w:'Live river levels from NWS gauges. Tap one for a chart of the last 3 days and the official forecast, where the River Forecast Center issues one.', r:'Green · normal. Yellow · near flood stage. Orange/red/purple · minor, moderate, major flooding. The forecast line shows where the river is headed and when it should crest.' },
   'cpc':           { t:'6–10 & 8–14 Day Outlook', w:'The Climate Prediction Center\'s outlook for whether the week after next will run warmer or colder, and wetter or drier, than usual for the time of year.', r:'Color strength is confidence: about 33% is no signal, 50%+ is clearly favored. Blank areas have equal chances.' },
   'sky-cams':      { t:'Sky Cams', w:'Live cams pointed at the night sky: aurora cams, meteor cams and dark-sky cams.', r:'Turn on Aurora Forecast too to see where the lights are likely tonight.' },
@@ -10121,6 +10177,7 @@ const PRECIP_ITEMS=[
   {id:'qpe-1h',  ico:'💧', name:'1-Hour Rainfall (MRMS)',   sub:'Radar-estimated accumulation · past 1h', def:false},
   {id:'qpe-24h', ico:'🌊', name:'24-Hour Rainfall (MRMS)',  sub:'Radar-estimated accumulation · past 24h',def:false},
   {id:'river-gauges',ico:'📏',name:'River & Flood Gauges', sub:'NWS NWPS · flood status · tap for the river forecast', def:false},
+  {id:'fho',     ico:'🌊', name:'Flood Hazard Outlook',     sub:'NWS National Water Center · flood risk · next 7 days', def:false},
 ];
 const TROPICAL_ITEMS=[
   {id:'nhc-tropical', ico:'🌀', name:'Tropical Weather', sub:'NHC · global · storms + invests + tracks · formation probability', def:false},
@@ -10137,6 +10194,7 @@ const CLIMATE_ITEMS=[
   {id:'sst-anom',   ico:'🌡', name:'Ocean Temperature vs Normal', sub:'NASA · how much warmer or colder the sea is today · daily', def:false},
   {id:'ocean-extremes', ico:'🚨', name:'Ocean Extremes', sub:'NOAA · today\'s most unusual and hottest water · tap one to go there', def:false},
   {id:'lakes-anom', ico:'🌊', name:'Great Lakes vs Normal',       sub:'NOAA GLERL · each lake today vs its 30-year average',    def:false},
+  {id:'eddi',       ico:'🏜', name:'Drought Early Warning',       sub:'NOAA EDDI · how fast the air is drying the land · 1 week to 6 months', def:false},
   {id:'sea-level',  ico:'📈', name:'Sea Level Rise',              sub:'NOAA · rise measured at tide gauges · what 1–10 ft would flood', def:false},
 ];
 const FIRE_ITEMS=[
