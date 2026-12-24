@@ -3829,6 +3829,7 @@ function ws4kpToggle(key) { wsToggleDisplay(key); }
 function ws4kpToggleScanLines() { wsToggleScanLines(); }
 
 function loadIframe(src, label, isLive) {
+  if (window.WTV_YT && WTV_YT.isYouTube(src) && WTV_YT.hold({ src, label }, () => loadIframe(src, label, isLive))) return;
   wsClearZipPrompt();
   const hint = document.getElementById('channel-hint');
   if (hint) hint.style.display = 'none';
@@ -4062,6 +4063,8 @@ function clearVideo() {
 }
 
 async function playLive(ch) {
+  // Not signed in to YouTube (the Xbox app can tell): offer the sign-in first (js/wtv-yt.js)
+  if (window.WTV_YT && WTV_YT.hold({ live: ch }, () => playLive(ch))) return;
   collapsePanels();
   closeLiveChat();
 
@@ -5845,6 +5848,14 @@ init();
     var fill = function () { var el = document.getElementById('wtv-version'); if (el) el.textContent = window.WTV_VERSION; };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
   })();
+</script>
+<script src="/js/wtv-yt.js?v=1798150000"></script>
+<script>
+  // Back from signing in to YouTube: play what they picked
+  if (window.WTV_YT) WTV_YT.onResume((n) => {
+    if (n.live) playLive(n.live);
+    else if (WTV_YT.isYouTube(n.src)) loadIframe(n.src, n.label || '', false);
+  });
 </script>
 <script src="/js/wtv-tv.js?v=1797394200"></script>
 <script src="/js/wtv-cursor.js?v=1797203400"></script>
